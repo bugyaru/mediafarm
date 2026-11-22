@@ -32,6 +32,8 @@ _CLI_SECRET = re.compile(r"(?i)(--(?:password|token|api-key|secret)(?:=|\s+))\S+
 _FF_LEVEL = re.compile(r"^\s*\[(fatal|error|warning|info|verbose|debug)\]", re.IGNORECASE)
 _YT_LEVEL = re.compile(r"^\s*(ERROR|WARNING|DEBUG):", re.IGNORECASE)
 _YT_PROGRESS = re.compile(r"^\[download\]\s+\d")
+# legacy ffmpeg/ffmbc: статистика идёт в stderr (frame= … time= …), это тоже прогресс
+_STATS_LINE = re.compile(r"\bframe=\s*\d+.*\btime=")
 _LEVEL_MAP = {"fatal": "error", "error": "error", "warning": "warning",
               "info": "info", "verbose": "debug", "debug": "debug"}
 
@@ -60,8 +62,10 @@ def normalize(
     if tool == "ytdlp":
         if text_.startswith("MF|") or _YT_PROGRESS.match(low):
             kind = "progress"
-    elif tool in ("ffmpeg", "ffmbc") and stream == "stdout":
-        kind = "progress"          # -progress pipe:1 → служебные key=value
+    elif tool in ("ffmpeg", "ffmbc"):
+        # -progress pipe:1 → stdout key=value; legacy-статистика → stderr frame=/time=
+        if stream == "stdout" or _STATS_LINE.search(text_):
+            kind = "progress"
 
     level = "info"
     if kind == "progress":

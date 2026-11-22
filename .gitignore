@@ -1,3 +1,6 @@
 /.idea/
 /uv.lock
 /docker/data/
+/mediafarm.iml
+**/.DS_Store
+/.venv/

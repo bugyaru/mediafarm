@@ -27,7 +27,7 @@
 </div>
 
 <div class="card">
-    <h3>Паспорт задачи</h3>
+    <h3>Описание</h3>
     <div class="mf-metas">
         <span class="mf-meta">приоритет: <b>{{ job.priority }}</b></span>
         <span class="mf-meta">попытки: <b>{{ job.attempts }}/{{ job.max_attempts }}</b></span>
@@ -61,7 +61,7 @@
     {% endif %}
 </div>
 
-<h2>Логи инструментов <span class="mf-muted mf-small">полный вывод yt-dlp / ffmpeg / ffmbc / ffprobe · live</span></h2>
+<h2>Логи инструментов <span class="mf-muted mf-small"> · live</span></h2>
 <div class="card mf-logcard" id="mf-logs"
      data-job="{{ job.id }}" data-state="{{ job.state }}" data-page="500"
      data-api="/jobs/{{ job.id }}/logs" data-ws="/ws/jobs/{{ job.id }}/logs">

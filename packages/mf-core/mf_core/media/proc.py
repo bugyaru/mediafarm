@@ -9,12 +9,14 @@ on_log  — «сырой» колбэк (stream, line) для ПОЛНОГО л�
 from __future__ import annotations
 
 import asyncio
+import codecs
 import contextlib
 import os
+import re
 import signal
 import time
 from collections import deque
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 
 from mf_core.config import Settings, get_settings
@@ -24,6 +26,37 @@ from mf_core.telemetry import get_logger
 log = get_logger("mf.proc")
 LineCB = Callable[[str], Awaitable[None] | None]
 LogCB = Callable[[str, str], None]
+
+_EOL = re.compile(r"[\r\n]+")
+_MAX_LINE = 1 << 20
+
+
+async def iter_lines(stream: asyncio.StreamReader, *, chunk: int = 65536) -> AsyncIterator[str]:
+    """Строки и по \n, и по \r.
+
+    ffmpeg/ffmbc обновляют строку статистики через \r (без \n), yt-dlp без --newline
+    тоже. Обычный `async for line in stream` ждёт \n и копит всё в одну строку —
+    лог в UI не появлялся бы до самого конца процесса.
+    """
+    dec = codecs.getincrementaldecoder("utf-8")("replace")
+    buf = ""
+    while True:
+        data = await stream.read(chunk)
+        if not data:
+            buf += dec.decode(b"", final=True)
+            if buf.strip():
+                yield buf
+            return
+        buf += dec.decode(data)
+        parts = _EOL.split(buf)
+        buf = parts.pop()
+        for part in parts:
+            if part:
+                yield part
+        if len(buf) > _MAX_LINE:      # защита от вывода без переводов строк
+            yield buf
+            buf = ""
+
 
 @dataclass(slots=True)
 class ProcResult:
@@ -92,8 +125,7 @@ async def run_streaming(
     async def read_stdout() -> None:
         nonlocal last_tick, count
         assert proc.stdout is not None
-        async for raw in proc.stdout:
-            line = raw.decode("utf-8", "replace").rstrip("\r\n")
+        async for line in iter_lines(proc.stdout):
             last_tick = time.monotonic()
             count += 1
             emit("stdout", line)
@@ -105,8 +137,7 @@ async def run_streaming(
     async def read_stderr() -> None:
         nonlocal last_tick
         assert proc.stderr is not None
-        async for raw in proc.stderr:
-            line = raw.decode("utf-8", "replace").rstrip("\r\n")
+        async for line in iter_lines(proc.stderr):
             last_tick = time.monotonic()
             tail.append(line)
             emit("stderr", line)

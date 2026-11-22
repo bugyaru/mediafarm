@@ -13,7 +13,7 @@
 <body hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
 {% set p = request.url.path if request is defined else '' %}
 <nav>
-    <span class="mf-brand"><span class="mf-led brand"></span><b>MediaFarm</b><small>ops console</small></span>
+    <span class="mf-brand"><span class="mf-led brand"></span><b>MediaFarm</b><small> console</small></span>
     <span class="mf-navlinks">
         <a href="/" class="{{ 'active' if p == '/' }}">Дашборд</a>
         <a href="/jobs" class="{{ 'active' if p.startswith('/jobs') }}">Задачи</a>
@@ -43,7 +43,7 @@
 <footer class="mf-foot">
     <span>{{ app_name }} · пульт оператора медиафермы</span>
     <span>HTMX + WebSockets · live-обновления</span>
-    <span class="mf-dim">«/» — фильтр · Esc — закрыть панель</span>
+    <span class="mf-dim"></span>
 </footer>
 
 <div id="mf-drawer" class="mf-drawer" aria-hidden="true">
