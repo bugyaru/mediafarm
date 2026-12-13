@@ -26,10 +26,8 @@ try:
     from mf_core.storage import nfs as _nfs
     if _nfs.NFS is not None:
         BUILDERS["nfs"] = _nfs.NfsBackend
-    else:
-        BUILDERS["nfs"] = LocalBackend
 except ImportError:
-    BUILDERS["nfs"] = LocalBackend
+    pass
 
 @dataclass(frozen=True, slots=True)
 class ParsedUri:
@@ -104,7 +102,13 @@ class StorageRegistry:
         key = (row.id, fp, row.mount_path or "", repr(sorted(row.options.items())))
         if key not in self._backends:
             creds = self._secrets.resolve(row.secret_ref)
-            self._backends[key] = BUILDERS[row.kind](row, creds)
+            builder = BUILDERS.get(row.kind)
+            if builder is None:
+                raise ConfigInvalidError(
+                    f"тип хранилища {row.kind!r} не поддерживается этой сборкой "
+                    f"(доступны: {', '.join(sorted(BUILDERS))})"
+                )
+            self._backends[key] = builder(row, creds)
         return self._backends[key]
 
     def resolve(self, uri: str) -> tuple[Backend, str]:
