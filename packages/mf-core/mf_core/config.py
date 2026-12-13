@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import secrets
 import socket
 from functools import lru_cache
 from typing import Literal
@@ -12,6 +13,10 @@ Role = Literal["ui", "watcher", "worker", "migrate", "tool"]
 WorkerKind = Literal["cpu", "cuda"]
 OnSigterm = Literal["drain", "requeue"]
 MediaLogLevel = Literal["quiet", "error", "warning", "info", "verbose", "debug"]
+
+# Известные дефолты из compose/README — с ними запуск запрещён
+BLOCKED_SECRETS = frozenset({"change-me-32-bytes-min", "change-me-32-bytes-minimum-length",
+                             "internal-dev-token", "admin-password-123"})
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -102,7 +107,9 @@ class Settings(BaseSettings):
     watcher_stability_ttl_s: int = 3600
 
     # --- ui ---
-    ui_secret_key: str = "change-me-32-bytes-min"
+    # Пусто/placeholder запрещены валидатором; без env — эфемерный ключ на процесс
+    # (сессии живут до рестарта). Для прода задайте MF_UI_SECRET_KEY в docker/.env.
+    ui_secret_key: str = Field(default_factory=lambda: secrets.token_urlsafe(48))
     ui_host: str = "0.0.0.0"
     ui_port: int = 8080
     ui_session_cookie: str = "mf_session"
@@ -135,6 +142,41 @@ class Settings(BaseSettings):
     def _gpu_nonneg(cls, v: int) -> int:
         if v < 0:
             raise ValueError("MF_GPU_SLOTS >= 0")
+        return v
+
+    # Известные дефолты из.compose/README — подпись сессий/internal API с ними запрещена
+
+    @field_validator("ui_secret_key")
+    @classmethod
+    def _check_ui_secret_key(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("MF_UI_SECRET_KEY пуст: уберите env (эфемерный ключ) или задайте ≥32 символов")
+        if v.strip().lower() in BLOCKED_SECRETS or v.strip().lower().startswith("change-me"):
+            raise ValueError("MF_UI_SECRET_KEY: placeholder-секрет запрещён — сгенерируйте криптостойкий (openssl rand -urlsafe 48)")
+        if len(v.strip()) < 32:
+            raise ValueError("MF_UI_SECRET_KEY: минимум 32 символа")
+        return v.strip()
+
+    @field_validator("ui_internal_token", mode="before")
+    @classmethod
+    def _check_internal_token(cls, v):
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return None          # internal API тогда 503 (fail-closed)
+        v = str(v).strip()
+        if v.lower() in BLOCKED_SECRETS:
+            raise ValueError("MF_UI_INTERNAL_TOKEN: известный дефолт запрещён")
+        if len(v) < 12:
+            raise ValueError("MF_UI_INTERNAL_TOKEN: минимум 12 символов (или пусто — API выключится)")
+        return v
+
+    @field_validator("ui_bootstrap_password", mode="before")
+    @classmethod
+    def _check_bootstrap_password(cls, v):
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return None          # bootstrap сгенерирует криптостойкий пароль и выведет его
+        v = str(v)
+        if v.strip().lower() in BLOCKED_SECRETS:
+            raise ValueError("MF_UI_BOOTSTRAP_PASSWORD: известный дефолт запрещён (или уберите env — сгенерируется)")
         return v
 
     @property

@@ -1,7 +1,9 @@
 <tr id="job-{{ job.id }}" data-id="{{ job.id }}" data-state="{{ job.state }}"
     class="{{ 'mf-run' if job.state == 'running' else ('mf-err' if job.state == 'failed' else ('mf-ok' if job.state == 'succeeded' else ('mf-warnrow' if job.state in ('queued','retry_scheduled') else ''))) }}"
+    data-drawer hx-get="/jobs/{{ job.id }}" hx-select="#job-drawer" hx-target="#mf-drawer-body" hx-swap="innerHTML"
+    hx-trigger="click[!window.getSelection().toString()]"
     {% if oob %}hx-swap-oob="outerHTML"{% endif %}>
-    <td><button class="mf-link" data-drawer hx-get="/jobs/{{ job.id }}" hx-select="#job-drawer" hx-target="#mf-drawer-body" hx-swap="innerHTML">{{ job.id|string|truncate(8, True, '') }}</button><a class="mf-ext" href="/jobs/{{ job.id }}" title="Открыть страницу задачи">↗</a></td>
+    <td><a class="mf-link" href="/jobs/{{ job.id }}" onclick="event.stopPropagation()" title="Открыть полную страницу задачи">{{ job.id|string|truncate(8, True, '') }}</a><a class="mf-ext" href="/jobs/{{ job.id }}" onclick="event.stopPropagation()" title="Открыть страницу задачи">↗</a></td>
     <td><span class="mf-kind k-{{ job.kind }}">{{ job.kind }}</span></td>
     <td><span class="mf-st s-{{ job.state }}">{{ job.state }}</span></td>
     <td class="mf-small">{{ job.progress.get('step','—') }}</td>

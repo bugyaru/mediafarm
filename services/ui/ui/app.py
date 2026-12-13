@@ -70,10 +70,10 @@ def create_app() -> FastAPI:
     async def csrf_guard(request: Request, call_next):
         if request.method in UNSAFE and not request.url.path.startswith(CSRF_EXEMPT_PREFIXES):
             cookie = request.cookies.get(s.ui_session_cookie)
-            bearer = request.headers.get("authorization", "")
-            if cookie and not bearer:
-                if not csrf_ok(cookie, request.headers.get("x-csrf-token"), s):
-                    return JSONResponse({"detail": "CSRF token missing/invalid"}, status_code=403)
+            # раньше скипался при любом заголовке Authorization — это было обходом
+            # (роуты аутентифицированы кукой, заголовок игнорировался). Требуем токен всегда.
+            if cookie and not csrf_ok(cookie, request.headers.get("x-csrf-token"), s):
+                return JSONResponse({"detail": "CSRF token missing/invalid"}, status_code=403)
         return await call_next(request)
 
     @app.exception_handler(HTTPException)

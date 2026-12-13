@@ -9,13 +9,15 @@
 </div>
 {% include "_stats.html" %}
 <h2>Последние ошибки</h2>
-<div class="mf-table-wrap mf-enhance" id="dash-errors">
+<div class="mf-table-wrap mf-enhance mf-rowlink" id="dash-errors">
     <table class="mf-table">
         <thead><tr><th>ID</th><th>Тип</th><th>Класс</th><th>Сообщение</th></tr></thead>
         <tbody>
         {% for j in recent %}
-        <tr class="mf-err">
-            <td><button class="mf-link" data-drawer hx-get="/jobs/{{ j.id }}" hx-select="#job-drawer" hx-target="#mf-drawer-body" hx-swap="innerHTML">{{ j.id|string|truncate(8, True, '') }}</button><a class="mf-ext" href="/jobs/{{ j.id }}">↗</a></td>
+        <tr class="mf-err" data-id="{{ j.id }}" data-drawer
+            hx-get="/jobs/{{ j.id }}" hx-select="#job-drawer" hx-target="#mf-drawer-body" hx-swap="innerHTML"
+            hx-trigger="click[!window.getSelection().toString()]">
+            <td><a class="mf-link" href="/jobs/{{ j.id }}" onclick="event.stopPropagation()" title="Открыть полную страницу задачи">{{ j.id|string|truncate(8, True, '') }}</a><a class="mf-ext" href="/jobs/{{ j.id }}" onclick="event.stopPropagation()" title="Открыть страницу задачи">↗</a></td>
             <td><span class="mf-kind k-{{ j.kind }}">{{ j.kind }}</span></td>
             <td class="mf-mono mf-small">{{ j.error.get('class','—') }}</td>
             <td class="mf-small">{{ j.error.get('message','')|truncate(120) }}</td>

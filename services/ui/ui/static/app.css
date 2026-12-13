@@ -117,6 +117,9 @@ footer.mf-foot{position:relative; z-index:1; max-width:1460px; margin:0 auto; pa
 .mf-tile.t-queue{--tc:var(--warn)} .mf-tile.t-run{--tc:var(--accent)} .mf-tile.t-fail{--tc:var(--err)}
 .mf-tile.t-assets{--tc:var(--violet)} .mf-tile.t-workers{--tc:var(--ok)}
 .mf-tile.t-run .n{color:#bcd7ff} .mf-tile.t-fail .n{color:var(--err-hi)}
+a.mf-tile{color:inherit;text-decoration:none;display:block;cursor:pointer;transition:border-color .15s,transform .15s,background .15s}
+a.mf-tile:hover{border-color:var(--accent);background:var(--surface2);transform:translateY(-1px)}
+a.mf-tile:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 /* ── очередь по состояниям ── */
 .mf-qbars{display:flex; flex-direction:column; gap:8px}
@@ -124,6 +127,11 @@ footer.mf-foot{position:relative; z-index:1; max-width:1460px; margin:0 auto; pa
 .mf-qbar .track{height:10px; border-radius:6px; background:var(--inset); overflow:hidden; border:1px solid var(--line)}
 .mf-qbar .fill{height:100%; border-radius:6px; background:linear-gradient(90deg,var(--qc),color-mix(in srgb,var(--qc) 55%, white)); transition:width .6s ease; box-shadow:0 0 10px var(--qc)}
 .mf-qbar .n{text-align:right; font-family:var(--mono); color:var(--text)}
+a.mf-qbar{color:inherit; text-decoration:none; cursor:pointer; padding:2px 6px; margin:0 -6px; border-radius:8px;
+    transition:background .15s, box-shadow .15s}
+a.mf-qbar:hover{background:var(--surface2); box-shadow:inset 0 0 0 1px var(--line-hi)}
+a.mf-qbar:hover .track{border-color:var(--line-hi)}
+a.mf-qbar:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
 .q-queued{--qc:var(--warn)} .q-running{--qc:var(--accent)} .q-succeeded{--qc:var(--ok)}
 .q-failed{--qc:var(--err)} .q-cancelled{--qc:var(--dim)} .q-retry_scheduled{--qc:var(--violet)}
 
@@ -131,6 +139,9 @@ footer.mf-foot{position:relative; z-index:1; max-width:1460px; margin:0 auto; pa
 .mf-chips{display:flex; flex-wrap:wrap; gap:8px}
 .mf-chip{display:inline-flex; align-items:center; gap:7px; padding:5px 12px; border-radius:999px; background:var(--surface); border:1px solid var(--line); font-size:.78rem; color:var(--muted)}
 .mf-chip b{color:var(--text); font-variant-numeric:tabular-nums}
+a.mf-chip{cursor:pointer;text-decoration:none;transition:border-color .15s,color .15s,background .15s}
+a.mf-chip:hover{border-color:var(--accent)}
+a.mf-chip.active{border-color:var(--accent);background:var(--surface2);color:var(--text)}
 .mf-st{display:inline-flex; align-items:center; gap:7px; padding:3px 10px; border-radius:999px; font-size:.7rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; border:1px solid; white-space:nowrap}
 .mf-st::before{content:""; width:7px; height:7px; border-radius:50%; background:currentColor; box-shadow:0 0 7px currentColor}
 .s-queued,.s-retry_scheduled,.s-planned,.s-draining,.s-pending{color:var(--warn-hi); border-color:rgba(245,158,11,.45); background:rgba(245,158,11,.1)}
@@ -245,6 +256,10 @@ progress::-moz-progress-bar{background:linear-gradient(90deg,var(--accent),var(-
 .mf-slot.gpu.on{background:linear-gradient(180deg,var(--orange),var(--warn)); box-shadow:0 0 6px rgba(251,146,60,.5)}
 .mf-workergrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px; margin-bottom:18px}
 .mf-workercard{padding:14px 15px; border-radius:var(--r); background:var(--surface); border:1px solid var(--line)}
+a.mf-workercard{display:block; color:inherit; text-decoration:none; cursor:pointer;
+    transition:border-color .15s, transform .15s, background .15s}
+a.mf-workercard:hover{border-color:var(--accent); background:var(--surface2); transform:translateY(-1px)}
+a.mf-workercard:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
 .mf-workercard .id{font-family:var(--mono); font-weight:700; font-size:.85rem; color:#fff; display:flex; align-items:center; gap:8px; margin-bottom:8px; word-break:break-all}
 .mf-workercard .meta{font-size:.74rem; color:var(--muted); margin-bottom:8px}
 
@@ -330,3 +345,31 @@ progress::-moz-progress-bar{background:linear-gradient(90deg,var(--accent),var(-
 @media (prefers-reduced-motion:reduce){
     *,*::before,*::after{animation:none!important; transition:none!important; scroll-behavior:auto!important}
 }
+/* ── datepicker: компактный, структура как у нативного; цвета/шрифты темы ── */
+.mf-dp{position:relative; display:inline-block}
+.mf-dp>input[type="text"]{cursor:pointer; width:8.6rem; min-width:8.6rem; font-variant-numeric:tabular-nums}
+.mf-dp-pop{position:absolute; top:calc(100% + 4px); left:0; z-index:70; width:238px; padding:8px;
+    background:var(--surface); border:1px solid var(--line-hi); border-radius:10px;
+    box-shadow:0 14px 36px rgba(3,7,18,.6); color:var(--text)}
+.mf-dp+.mf-dp .mf-dp-pop{left:auto; right:0}
+.mf-dp-head{display:flex; align-items:center; justify-content:space-between; padding:0 2px 6px}
+.mf-dp-title{font-weight:700; font-size:.82rem}
+.mf-dp-nav{width:22px; height:22px; display:inline-flex; align-items:center; justify-content:center;
+    background:transparent; border:1px solid transparent; border-radius:6px; color:var(--muted);
+    font-size:.85rem; line-height:1; padding:0; cursor:pointer; transition:border-color .12s, color .12s, background .12s}
+.mf-dp-nav:hover{border-color:var(--line); color:var(--text); background:var(--surface2)}
+.mf-dp-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:1px}
+.mf-dp-dow{font-size:.62rem; font-weight:700; color:var(--dim); text-align:center; padding:2px 0}
+.mf-dp-day{padding:3px 0; font-size:.78rem; text-align:center; border-radius:6px; border:1px solid transparent;
+    background:transparent; color:var(--text); cursor:pointer; font-variant-numeric:tabular-nums;
+    transition:background .12s, border-color .12s}
+.mf-dp-day:hover:not(.blank):not(.sel){background:var(--surface2)}
+.mf-dp-day.blank{visibility:hidden; pointer-events:none}
+.mf-dp-day.today{border-color:var(--accent2); color:var(--accent2); font-weight:700}
+.mf-dp-day.sel,.mf-dp-day.sel:hover{background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700}
+
+/* строки таблиц задач: весь ряд — зона открытия дровера (курсор + hover) */
+.mf-rowlink tbody tr{cursor:pointer}
+.mf-rowlink tbody tr:hover td{background:rgba(59,130,246,.06)}
+.mf-rowlink tbody tr:hover td:first-child{border-top-left-radius:10px; border-bottom-left-radius:10px}
+.mf-rowlink tbody tr:hover td:last-child{border-top-right-radius:10px; border-bottom-right-radius:10px}

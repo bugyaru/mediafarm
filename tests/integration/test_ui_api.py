@@ -20,7 +20,7 @@ async def client(migrated_db, monkeypatch):
     monkeypatch.setenv("MF_DB_DSN", migrated_db)
     monkeypatch.setenv("MF_ROLE", "ui")
     monkeypatch.setenv("MF_UI_SECRET_KEY", "t" * 32)
-    monkeypatch.setenv("MF_UI_BOOTSTRAP_PASSWORD", "admin-password-123")
+    monkeypatch.setenv("MF_UI_BOOTSTRAP_PASSWORD", "test-bootstrap-password-1")
     monkeypatch.setenv("MF_UI_INTERNAL_TOKEN", "internal-test-token")
     reset_settings_cache()
     await db.dispose()
@@ -34,7 +34,7 @@ async def client(migrated_db, monkeypatch):
     reset_settings_cache()
 
 
-async def _login(c: AsyncClient, username="admin", password="admin-password-123") -> str:
+async def _login(c: AsyncClient, username="admin", password="test-bootstrap-password-1") -> str:
     r = await c.post("/login", data={"username": username, "password": password},
                      follow_redirects=False)
     assert r.status_code == 303, r.text

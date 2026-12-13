@@ -19,7 +19,7 @@ pytestmark = pytest.mark.integration
 def test_ws_streams_job_row(migrated_db, monkeypatch):
     monkeypatch.setenv("MF_DB_DSN", migrated_db)
     monkeypatch.setenv("MF_UI_SECRET_KEY", "w" * 32)
-    monkeypatch.setenv("MF_UI_BOOTSTRAP_PASSWORD", "admin-password-123")
+    monkeypatch.setenv("MF_UI_BOOTSTRAP_PASSWORD", "test-bootstrap-password-1")
     reset_settings_cache()
 
     import asyncio
@@ -38,7 +38,7 @@ def test_ws_streams_job_row(migrated_db, monkeypatch):
     from ui.app import create_app
 
     with TestClient(create_app()) as client:
-        r = client.post("/login", data={"username": "admin", "password": "admin-password-123"},
+        r = client.post("/login", data={"username": "admin", "password": "test-bootstrap-password-1"},
                         follow_redirects=False)
         assert r.status_code == 303
         with client.websocket_connect("/ws/jobs") as ws:

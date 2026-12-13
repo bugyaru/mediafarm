@@ -1,7 +1,36 @@
 {% extends "base.html" %}{% block title %}Ассеты · MediaFarm{% endblock %}
+{% block head %}
+<style>
+    .mf-bulkbar{position:sticky; bottom:0; z-index:30; display:flex; flex-wrap:wrap; gap:10px;
+        align-items:center; margin-top:14px; padding:10px 14px; border:1px solid var(--border);
+        border-radius:10px; background:var(--overlay); box-shadow:0 -6px 24px rgba(0,0,0,.35)}
+    .mf-bulkbar .cnt{font-weight:600}
+    [x-cloak]{display:none!important}
+</style>
+{% endblock %}
+{% macro datepick(field, val, ph) %}
+<div class="mf-dp" x-data="mfDate('{{ field }}', '{{ val }}')" @click.outside="open=false" @keydown.escape.window="open=false">
+    <input type="hidden" :name="field" :value="value">
+    <input type="text" readonly :value="display" placeholder="{{ ph }}" aria-label="{{ ph }}" title="{{ ph }}" @click="toggle()">
+    <div class="mf-dp-pop" x-cloak x-show="open">
+        <div class="mf-dp-head">
+            <button type="button" class="mf-dp-nav" @click="shift(-1)" aria-label="прошлый месяц">‹</button>
+            <span class="mf-dp-title" x-text="title"></span>
+            <button type="button" class="mf-dp-nav" @click="shift(1)" aria-label="следующий месяц">›</button>
+        </div>
+        <div class="mf-dp-grid">
+            <template x-for="(w, k) in dow" :key="k"><span class="mf-dp-dow" x-text="w"></span></template>
+            <template x-for="(c, i) in cells" :key="i">
+                <button type="button" class="mf-dp-day" :class="{blank:c.blank, today:c.today, sel:c.sel}"
+                        x-text="c.d" @click="pick(c)"></button>
+            </template>
+        </div>
+    </div>
+</div>
+{% endmacro %}
 {% block content %}
 <div class="mf-pagehead">
-    <div><h1>Ассеты</h1><p class="mf-sub">Реестр обнаруженных медиа-источников. Из любого ассета можно поставить задачу транскодирования.</p></div>
+    <div><h1>Ассеты</h1><p class="mf-sub">Реестр обнаруженных медиа-источников. Отметьте строки галками, чтобы поставить задачи или удалить записи сразу для выбранных ассетов.</p></div>
     <form method="get" class="mf-row">
         <select name="state" onchange="this.form.submit()" aria-label="Состояние">
             <option value="">все состояния</option>
@@ -10,32 +39,120 @@
             {% endfor %}
         </select>
         <input type="search" name="q" value="{{ q }}" placeholder="поиск по URI…">
+        <select name="d_field" aria-label="Фильтр по дате">
+            <option value="discovered" {% if d_field != 'mtime' %}selected{% endif %}>по дате обнаружения</option>
+            <option value="mtime" {% if d_field == 'mtime' %}selected{% endif %}>по дате изменения</option>
+        </select>
+        {{ datepick('d_from', d_from, 'дата — с') }}
+        {{ datepick('d_to', d_to, 'дата — по (вкл.)') }}
         <button class="mf-btn">Найти</button>
+        {% if d_from or d_to %}<a class="mf-btn mf-btn-sm" href="/assets?state={{ state|urlencode }}&q={{ q|urlencode }}&d_field={{ d_field }}">сбросить даты</a>{% endif %}
     </form>
 </div>
-<div class="mf-table-wrap mf-enhance" id="assets-wrap">
-    <table class="mf-table">
-        <thead><tr><th>URI</th><th>Тип</th><th>Размер</th><th>Состояние</th><th>Mtime</th><th>Обнаружен</th><th class="mf-act">В задачу</th></tr></thead>
-        <tbody>
-        {% for a in assets %}
-        <tr class="{{ 'mf-err' if a.state in ('failed','broken') else ('mf-ok' if a.state == 'done' else ('mf-run' if a.state == 'processing' else '')) }}">
-            <td><code data-copy="{{ a.uri }}">{{ a.uri|truncate(72) }}</code></td>
-            <td><span class="mf-kind k-{{ a.kind }}">{{ a.kind }}</span></td>
-            <td class="mf-num" data-bytes="{{ a.size or '' }}"></td>
-            <td><span class="mf-st s-{{ a.state }}">{{ a.state }}</span></td>
-            <td class="mf-small" {% if a.mtime %}data-ts="{{ a.mtime.isoformat() }}"{% endif %}>—</td>
-            <td class="mf-small" data-ts="{{ a.discovered_at.isoformat() }}"></td>
-            <td class="mf-act">
-                <form hx-post="/jobs" hx-swap="none" class="mf-row" style="gap:6px">
-                    <input type="hidden" name="asset_id" value="{{ a.id }}">
-                    <input type="hidden" name="kind" value="transcode">
-                    <select name="preset_name" aria-label="Пресет">{% for p in presets %}<option>{{ p.name }}</option>{% endfor %}</select>
-                    <button class="mf-btn mf-btn-sm mf-btn-primary">→</button>
-                </form>
-            </td>
-        </tr>
-        {% else %}<tr><td colspan="7" class="mf-empty">Ассеты не найдены. Настройте папки наблюдения — источники появятся здесь.</td></tr>{% endfor %}
-        </tbody>
-    </table>
+
+{# NB: одиночные кавычки — tojson выдаёт двойные; в autoescape=False окружении x-data="..." обрезался #}
+<div x-data='assetsBulk({{ asset_ids|tojson }})'>
+    <form id="bulk-form">
+        {# сохраняем активные фильтры — PRG-редиректы вернут на отфильтрованный список #}
+        <input type="hidden" name="state" value="{{ state }}">
+        <input type="hidden" name="q" value="{{ q }}">
+        <input type="hidden" name="d_field" value="{{ d_field }}">
+        <input type="hidden" name="d_from" value="{{ d_from }}">
+        <input type="hidden" name="d_to" value="{{ d_to }}">
+        <div class="mf-bulkbar">
+            <span class="cnt">Выбрано: <span x-text="sel.length">0</span></span>
+            <select name="preset_name" aria-label="Пресет">{% for p in presets %}<option>{{ p.name }}</option>{% endfor %}</select>
+            <button class="mf-btn mf-btn-primary mf-btn-sm" disabled :disabled="!sel.length"
+                    hx-post="/assets/bulk-jobs" hx-include="closest form" hx-swap="none">→ В задачи</button>
+            <button class="mf-btn mf-btn-sm" disabled :disabled="!sel.length" name="kind" value="probe"
+                    hx-post="/assets/bulk-jobs" hx-include="closest form" hx-swap="none">Только probe</button>
+            <button class="mf-btn mf-btn-danger mf-btn-sm" disabled :disabled="!sel.length"
+                    hx-post="/assets/delete" hx-include="closest form" hx-swap="none"
+                    hx-confirm="Удалить выбранные записи из реестра ассетов?&#10;Файлы в папках-источниках останутся; сканер может обнаружить их заново.">Удалить выбранные</button>
+        </div>
+    </form>
+
+    <div class="mf-table-wrap mf-enhance" id="assets-wrap">
+        <table class="mf-table">
+            <thead><tr>
+                <th><input type="checkbox" x-effect="$el.indeterminate = sel.length > 0 && !allSel"
+                           :checked="allSel" @change="toggleAll($event.target.checked)"
+                           aria-label="Выбрать все на странице" title="Выбрать все на странице"></th>
+                <th>URI</th><th>Тип</th><th>Размер</th><th>Состояние</th><th>Mtime</th><th>Обнаружен</th><th class="mf-act">В задачу</th>
+            </tr></thead>
+            <tbody>
+            {% for a in assets %}
+            <tr class="{{ 'mf-err' if a.state in ('failed','broken') else ('mf-ok' if a.state == 'done' else ('mf-run' if a.state == 'processing' else '')) }}">
+                <td><input type="checkbox" class="row-sel" name="asset_ids" value="{{ a.id }}" form="bulk-form" x-model="sel" aria-label="Выбрать ассет"></td>
+                <td><code data-copy="{{ a.uri }}">{{ a.uri|truncate(72) }}</code></td>
+                <td><span class="mf-kind k-{{ a.kind }}">{{ a.kind }}</span></td>
+                <td class="mf-num" data-bytes="{{ a.size or '' }}"></td>
+                <td><span class="mf-st s-{{ a.state }}">{{ a.state }}</span></td>
+                <td class="mf-small" {% if a.mtime %}data-ts="{{ a.mtime.isoformat() }}"{% endif %}>—</td>
+                <td class="mf-small" data-ts="{{ a.discovered_at.isoformat() }}"></td>
+                <td class="mf-act">
+                    <form hx-post="/jobs" hx-swap="none" class="mf-row" style="gap:6px">
+                        <input type="hidden" name="asset_id" value="{{ a.id }}">
+                        <input type="hidden" name="kind" value="transcode">
+                        <select name="preset_name" aria-label="Пресет">{% for p in presets %}<option>{{ p.name }}</option>{% endfor %}</select>
+                        <button class="mf-btn mf-btn-sm mf-btn-primary">→</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}<tr><td colspan="8" class="mf-empty">Ассеты не найдены. Настройте папки наблюдения — источники появятся здесь.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+function assetsBulk(ids) {
+    return {
+        ids: ids || [],
+        sel: [],
+        get allSel() { return this.ids.length > 0 && this.sel.length === this.ids.length },
+        toggleAll(v) { this.sel = v ? this.ids.slice() : [] }
+    }
+}
+// тематический календарь вместо нативного input[type=date]
+function mfDate(field, value) {
+    const MON = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+    const p2 = n => String(n).padStart(2, '0');
+    const isoOf = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+    return {
+        field, value: value || '', open: false, view: null,
+        dow: ['п','в','с','ч','п','с','в'],
+        toggle() {
+            if (!this.open) {
+                const d = this.value ? new Date(this.value + 'T00:00:00') : new Date();
+                this.view = { y: d.getFullYear(), m: d.getMonth() };
+            }
+            this.open = !this.open;
+        },
+        get display() { if (!this.value) return ''; const [y, m, d] = this.value.split('-'); return `${d}.${m}.${y}`; },
+        get title() { return this.view ? `${MON[this.view.m]} ${this.view.y}` : ''; },
+        get cells() {
+            if (!this.view) return [];
+            const { y, m } = this.view;
+            const lead = (new Date(y, m, 1).getDay() + 6) % 7;
+            const dim = new Date(y, m + 1, 0).getDate();
+            const todayIso = isoOf(new Date());
+            const out = [];
+            for (let i = 0; i < lead; i++) out.push({ blank: true });
+            for (let d = 1; d <= dim; d++) {
+                const iso = `${y}-${p2(m + 1)}-${p2(d)}`;
+                out.push({ d, iso, today: iso === todayIso, sel: iso === this.value });
+            }
+            return out;
+        },
+        shift(n) {
+            if (!this.view) return;
+            const d = new Date(this.view.y, this.view.m + n, 1);
+            this.view = { y: d.getFullYear(), m: d.getMonth() };
+        },
+        pick(c) { if (c.blank) return; this.value = c.iso; this.open = false; },
+    };
+}
+</script>
 {% endblock %}

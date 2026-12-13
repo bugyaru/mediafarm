@@ -12,7 +12,7 @@ COPY services ./services
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential libnfs-dev \
  && rm -rf /var/lib/apt/lists/*
 
-RUN uv sync --frozen --package mf-${SERVICE} --no-dev
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --package mf-${SERVICE} --no-dev
 
 FROM ${PYTHON_IMAGE}
 ARG SERVICE=ui

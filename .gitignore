@@ -1,6 +1,7 @@
 /.idea/
 /uv.lock
 /docker/data/
+/docker/.env
 /mediafarm.iml
 **/.DS_Store
 __pycache__/

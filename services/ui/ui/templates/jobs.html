@@ -30,7 +30,7 @@
 </div>
 
 <div hx-ext="ws" ws-connect="/ws/jobs{% if state %}?state={{ state }}{% endif %}">
-    <div class="mf-table-wrap mf-enhance" id="jobs-wrap">
+    <div class="mf-table-wrap mf-enhance mf-rowlink" id="jobs-wrap">
         <table class="mf-table">
             <thead><tr><th>ID</th><th>Тип</th><th>Состояние</th><th>Шаг</th><th>Прогресс</th>
                 <th>Speed</th><th>Попытки</th><th>Воркер</th><th>Ресурс</th></tr></thead>

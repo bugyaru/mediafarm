@@ -1,75 +1,91 @@
-# mediafarm
+# MediaFarm
 
-Для ручной сборки всех Docker-образов проекта `mediafarm` под архитектуру `linux/amd64` (x86_64) необходимо соблюдать строгую последовательность.
+Медиа-ферма: наблюдает за входящими хранилищами (SMB / NFS / S3 / FTP / локальные каталоги),
+строит задачи (транскод, захват потока, probe) и раздаёт их GPU/CPU-воркерам с ffmpeg/ffmbc/yt-dlp.
+Управление — веб-UI (FastAPI + Jinja + htmx/Alpine), REST API и живые логи через WebSocket.
 
-Дело в том, что конечные образы сервисов (`ui`, `worker`, `watcher`) используют многоступенчатую сборку (multi-stage) и наследуются от промежуточных базовых образов (`app-base` и `media-base`). Если базовых образов нет в локальном Docker Daemon, сборка конечных сервисов прервется с ошибкой `manifest unknown` или `pull access denied`.
+## Архитектура (в двух абзацах)
 
-Ниже приведена полная последовательность команд для терминала.
+PostgreSQL — единственное состояние системы: очередь задач (`FOR UPDATE SKIP LOCKED` + аренда (lease)
++ reaper), реестр ассетов, хранилища/секреты, пресеты, расписания, воркеры, логи, аудит.
+**UI** — control plane: выбирает лидирующую реплику через advisory lock, крутит APScheduler
+(reaper / синхронизация расписаний / retention), раздаёт UI/API/WS и использует LISTEN/NOTIFY для
+живой доставки событий. **Watcher** сканирует папки (inotify + поллинг, критерии «зрелости» файлов)
+и создаёт ассеты + авто-задачи. **Worker** забирает задачи (lease, heartbeat, прогресс), исполняет
+pipeline шагов пресета (`acquire → probe → transcode/capture/exec → verify → publish → …`) и
+стримит построчные логи инструментов в БД.
 
-### 0. Подготовка зависимостей
-Скрипты сборки ожидают наличие зафиксированного лога зависимостей `uv.lock` в корне проекта.
+Подробно: [docs/Architecture.md](docs/Architecture.md)
+
+## Быстрый старт (локально, Docker)
+
 ```bash
-uv lock
+# 1. секреты стека (файл вне git)
+cat > docker/.env <<'ENV'
+MF_UI_SECRET_KEY=*** openssl rand -urlsafe 48)
+MF_UI_BOOTSTRAP_PASSWORD=*** rand -base64 18 | tr -d '=+/')
+MF_UI_INTERNAL_TOKEN=*** rand -urlsafe 24)
+S3_ACCESS_KEY=mfadmin
+S3_SECRET_KEY=*** rand -base64 14)
+SMB_USER=
+SMB_PASSWORD=
+***
+chmod 600 docker/.env
+
+# 2. сборка и подъём (или `make compose-up`)
+bash scripts/build_images.sh
+docker compose -f docker/docker-compose.yml up -d
 ```
 
-### 1. Сборка базовых образов (App Base)
-Эти образы содержат настроенное виртуальное окружение Python 3.12 и установленные зависимости для каждого конкретного микросервиса (через `uv sync --package`).
-```bash
-# UI (FastAPI + Uvicorn)
-docker buildx build --platform linux/amd64 --load -t mediafarm/app-base:ui-dev \
-  -f docker/app-base.Dockerfile --build-arg SERVICE=ui .
+Открыть **http://localhost:8080** — логин `admin`, пароль из `docker/.env`
+(`MF_UI_BOOTSTRAP_PASSWORD`). Пошагово и со всеми нюансами (пересборка, QEMU-ловушки, бэкапы):
+[docs/Deployment-Docker.md](docs/Deployment-Docker.md).
 
-# Watcher (Сканер файловых систем)
-docker buildx build --platform linux/amd64 --load -t mediafarm/app-base:watcher-dev \
-  -f docker/app-base.Dockerfile --build-arg SERVICE=watcher .
+## Доступные команды (`make`)
 
-# Worker (Вычислительная нода)
-docker buildx build --platform linux/amd64 --load -t mediafarm/app-base:worker-dev \
-  -f docker/app-base.Dockerfile --build-arg SERVICE=worker .
+| Цель | Что делает |
+|---|---|
+| `make images` | собрать все образы (app-base → media-base → сервисы, linux/amd64) |
+| `make compose-up` / `compose-down` / `compose-logs` | цикл локального стека |
+| `make e2e` | полный сквозной тест на чистом стеке (`scripts/e2e_compose.sh`) |
+| `make vendor` | переобновить vendored htmx/Alpine в `services/ui/ui/static/vendor/` |
+| `make helm-lint` / `helm-template` | проверка чарта Kubernetes (`deploy/helm/mediafarm`) |
+
+## Документация
+
+| Документ | Для кого / о чём |
+|---|---|
+| [docs/README.md](docs/README.md) | **индекс документации**, порядок чтения |
+| [docs/UI.md](docs/UI.md) | пользователь веб-интерфейса: все страницы, фильтры, сценарии |
+| [docs/Architecture.md](docs/Architecture.md) | как устроены сервисы, очередь, жизненный цикл задачи |
+| [docs/Configuration.md](docs/Configuration.md) | все переменные окружения `MF_*`, секреты, валидаторы |
+| [docs/Deployment-Docker.md](docs/Deployment-Docker.md) | локальный docker-стек: сборка, обновление, диагностика |
+| [docs/Deployment-Kubernetes.md](docs/Deployment-Kubernetes.md) | helm-чарт: values, секреты, KEDA, GPU |
+| [docs/Security.md](docs/Security.md) | роли, сессии/CSRF, секреты, allowlists, чек-лист |
+| [docs/API.md](docs/API.md) | REST API + WebSocket: аутентификация и все эндпоинты |
+| [docs/RUNBOOK.md](docs/RUNBOOK.md) | эксплуатация: ротация секретов, миграции, бэкапы, инциденты |
+| [docs/Development.md](docs/Development.md) | разработка: окружение, тесты, пересборка образов |
+| [docs/Storages.md](docs/Storages.md) | подсистема хранилищ: типы, шаблоны путей, траверсал-защита |
+| [docs/Presets.md](docs/Presets.md) | справочник пресетов и pipeline-шагов (включая `exec`) |
+| [docs/advanced/Pipeline.md](docs/advanced/Pipeline.md) | внутренности выполнения pipeline в воркере |
+
+## Структура репозитория
+
+```
+packages/mf-core/     общая библиотека: config, models (13 таблиц), queue, storage-бэкенды,
+                      parsers, media (presets/specs/probe), errors
+services/ui/          FastAPI: страницы (/), REST (/api/v1), internal API, WS, control plane
+services/watcher/     сканеры папок, стабильность файлов, авто-задачи, архивирование
+services/worker/      исполнение задач: слоты CPU/GPU, lease/heartbeat, шаги, egress, scratch
+migrations/           alembic-миграции (запускаются контейнером `migrate`)
+docker/               Dockerfile'ы + docker-compose.yml (+ dev-override compose.dev.yml)
+deploy/helm/          helm-чарт Kubernetes (UI/watcher/workers, KEDA, мониторинг)
+scripts/              build_images.sh, e2e_compose.sh, vendor_assets.sh
+docs/                 документация (индекс — docs/README.md)
+tests/                unit / integration / golden (ffmpeg-команды)
 ```
 
-### 2. Сборка базовых образов (Media Base)
-Эти образы самые тяжелые. В них компилируется/устанавливается FFmpeg, FFmbc, а для CUDA-версии — драйверы и тулчейн NVIDIA.
-```bash
-# CPU-версия медиа-окружения (FFmpeg + FFmbc)
-docker buildx build --platform linux/amd64 --load -t mediafarm/media-base:cpu-dev \
-  -f docker/media-base.Dockerfile --target cpu --build-arg INSTALL_FFMBC=1 .
+## Технологии
 
-# GPU-версия медиа-окружения (с поддержкой NVENC/CUDA)
-docker buildx build --platform linux/amd64 --load -t mediafarm/media-base:cuda-dev \
-  -f docker/media-base.Dockerfile --target cuda --build-arg INSTALL_FFMBC=1 .
-```
-
-### 3. Сборка конечных образов сервисов
-Теперь, когда базовые слои лежат в локальном кэше Docker, финальные `Dockerfile` соберутся практически мгновенно, так как им нужно лишь скопировать исходный код (source code) и точки входа (entrypoints).
-```bash
-# UI
-docker buildx build --platform linux/amd64 --load -t mediafarm/ui:dev \
-  -f docker/ui.Dockerfile --build-arg APP_BASE=mediafarm/app-base:ui-dev .
-
-# Watcher
-docker buildx build --platform linux/amd64 --load -t mediafarm/watcher:dev \
-  -f docker/watcher.Dockerfile --build-arg APP_BASE=mediafarm/app-base:watcher-dev .
-
-# Worker (CPU)
-docker buildx build --platform linux/amd64 --load -t mediafarm/worker:dev-cpu \
-  -f docker/worker.Dockerfile \
-  --build-arg APP_BASE=mediafarm/app-base:worker-dev \
-  --build-arg MEDIA_BASE=mediafarm/media-base:cpu-dev .
-
-# Worker (CUDA)
-docker buildx build --platform linux/amd64 --load -t mediafarm/worker:dev-cuda \
-  -f docker/worker.Dockerfile \
-  --build-arg APP_BASE=mediafarm/app-base:worker-dev \
-  --build-arg MEDIA_BASE=mediafarm/media-base:cuda-dev .
-
-# Миграции БД (Alembic)
-docker buildx build --platform linux/amd64 --load -t mediafarm/migrations:dev \
-  -f docker/migrations.Dockerfile .
-```
-
-или
-```shell
-./scripts/build_images.sh
-```
----
+Python 3.12 · FastAPI + SQLAlchemy(async)+asyncpg · PostgreSQL 16 · htmx + Alpine.js (vendored) ·
+Jinja · APScheduler · Prometheus-метрики · MinIO (S3) · ffmpeg/ffmbc/yt-dlp · Docker/compose · Helm/KEDA.

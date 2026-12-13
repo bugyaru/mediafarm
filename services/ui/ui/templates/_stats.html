@@ -1,21 +1,21 @@
 <div id="mf-stats" hx-get="/partials/stats" hx-trigger="every 5s" hx-swap="outerHTML">
     <div class="mf-tiles">
-        <div class="mf-tile t-queue"><div class="l">В очереди</div><div class="n">{{ queued }}</div><div class="d">ожидают слота</div></div>
-        <div class="mf-tile t-run"><div class="l">Выполняется</div><div class="n">{{ running }}</div><div class="d">активные задачи</div></div>
-        <div class="mf-tile t-fail"><div class="l">Ошибки</div><div class="n">{{ failed }}</div><div class="d">требуют внимания</div></div>
-        <div class="mf-tile t-assets"><div class="l">Ассеты</div><div class="n">{{ assets }}</div><div class="d">в реестре</div></div>
-        <div class="mf-tile t-workers"><div class="l">Воркеры online</div><div class="n">{{ workers|selectattr('state','equalto','online')|list|length }}</div><div class="d">из {{ workers|length }} зарегистрированных</div></div>
+        <a class="mf-tile t-queue" href="/jobs?state=queued" title="Открыть очередь: задачи в статусе queued"><div class="l">В очереди</div><div class="n">{{ queued }}</div><div class="d">ожидают слота</div></a>
+        <a class="mf-tile t-run" href="/jobs?state=running" title="Открыть очередь: задачи в статусе running"><div class="l">Выполняется</div><div class="n">{{ running }}</div><div class="d">активные задачи</div></a>
+        <a class="mf-tile t-fail" href="/jobs?state=failed" title="Открыть очередь:failed"><div class="l">Ошибки</div><div class="n">{{ failed }}</div><div class="d">требуют внимания</div></a>
+        <a class="mf-tile t-assets" href="/assets" title="Реестр ассетов"><div class="l">Ассеты</div><div class="n">{{ assets }}</div><div class="d">в реестре</div></a>
+        <a class="mf-tile t-workers" href="/workers?state=online" title="Воркеры в состоянии online"><div class="l">Воркеры online</div><div class="n">{{ workers|selectattr('state','equalto','online')|list|length }}</div><div class="d">из {{ workers|length }} зарегистрированных</div></a>
     </div>
     <div class="card">
         <h3>Очередь по состояниям</h3>
         {% set total = queue|sum(attribute='n') or 1 %}
         <div class="mf-qbars">
             {% for r in queue %}
-            <div class="mf-qbar q-{{ r.state }}">
+            <a class="mf-qbar q-{{ r.state }}" href="/jobs?state={{ r.state }}" title="Задачи в состоянии {{ r.state }}">
                 <span class="mf-st s-{{ r.state }}">{{ r.state }}</span>
                 <span class="track"><span class="fill" style="width:{{ (100 * r.n / total)|round(1) }}%"></span></span>
                 <span class="n">{{ r.n }}</span>
-            </div>
+            </a>
             {% else %}
             <div class="mf-muted mf-small">Очередь пуста — ферма отдыхает.</div>
             {% endfor %}
@@ -24,7 +24,7 @@
     {% if workers %}
     <div class="mf-workergrid">
         {% for w in workers %}
-        <div class="mf-workercard">
+        <a class="mf-workercard" href="/workers?state={{ w.state }}" title="Открыть воркеры в состоянии {{ w.state }}">
             <div class="id"><span class="mf-led {{ 'ok' if w.state == 'online' else ('warn' if w.state == 'draining' else 'err') }}"></span>{{ w.id }}</div>
             <div class="meta">{{ w.kind }} · v{{ w.version }}{% if w.host %} · {{ w.host }}{% endif %}</div>
             <div class="mf-small mf-muted">
@@ -32,7 +32,7 @@
                 &nbsp; GPU <span class="mf-slots">{% for i in range([w.gpu_slots, 8]|min) %}<i class="mf-slot gpu {{ 'on' if i < w.gpu_used else '' }}"></i>{% endfor %}</span>{{ w.gpu_used }}/{{ w.gpu_slots }}
             </div>
             <div class="mf-small mf-dim">heartbeat: <span data-ts="{{ w.heartbeat_at.isoformat() }}" data-stale data-led></span></div>
-        </div>
+        </a>
         {% endfor %}
     </div>
     {% endif %}

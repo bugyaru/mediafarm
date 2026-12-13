@@ -6,11 +6,13 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from fastapi.responses import Response
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mf_core import queue as q
 from mf_core.errors import ConfigInvalidError, MFError
+from mf_core.telemetry import get_logger
 from mf_core.media.presets import BUILTIN_PRESETS, seed_presets, validate_spec
 from mf_core.models import (
     Artifact, Asset, AuditLog, Job, JobEvent, JobStep, Preset, Schedule, Storage, WatchFolder, Worker,
@@ -20,6 +22,7 @@ from mf_core.schemas import JobCreate, ScheduleIn, StorageIn, WatchFolderIn
 from ui.deps import db_session, require_role
 from ui.services import audit, create_job, dry_run_folder, test_storage, validate_preset
 
+log = get_logger("mf.ui.api")
 router = APIRouter(prefix="/api/v1", tags=["api"])
 op = require_role("operator")
 admin = require_role("admin")

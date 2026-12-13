@@ -21,8 +21,16 @@ log = get_logger("mf.ui.auth")
 router = APIRouter()
 
 
+def _safe_next(url: str | None) -> str:
+    """Только относительные пути: исключаем open-redirect (//evil, https://evil, схему)."""
+    if (url and url.startswith("/") and not url.startswith("//")
+            and "\\" not in url and ":" not in url):
+        return url
+    return "/"
+
+
 def _login_response(user: AppUser, s: Settings, next_url: str = "/") -> RedirectResponse:
-    resp = RedirectResponse(next_url or "/", status_code=303)
+    resp = RedirectResponse(_safe_next(next_url), status_code=303)
     resp.set_cookie(s.ui_session_cookie, make_session_cookie(user, s),
                     max_age=s.ui_session_ttl_s, httponly=True, samesite="lax",
                     secure=s.ui_base_url.startswith("https://"))

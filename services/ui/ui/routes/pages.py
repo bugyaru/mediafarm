@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import json
+import datetime as dt
 import time
 import uuid
 from html import escape
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update as sa_update, delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from mf_core import queue as q
 from mf_core.errors import ConfigInvalidError
@@ -28,7 +29,8 @@ def back(request: Request, path: str, msg: str = "", err: str = "") -> Response:
     """PRG для обычных форм; для HTMX — HX-Redirect (обрабатывается даже при hx-swap='none')."""
     from urllib.parse import urlencode
     query = urlencode({k: v for k, v in (("msg", msg), ("err", err)) if v})
-    url = f"{path}?{query}" if query else path
+    sep = "&" if "?" in path else "?"
+    url = f"{path}{sep}{query}" if query else path
     if request.headers.get("hx-request") == "true":
         return Response(status_code=200, headers={"HX-Redirect": url})
     return RedirectResponse(url, status_code=303)
@@ -444,33 +446,172 @@ async def schedules_toggle(request: Request, sid: uuid.UUID, sess: AsyncSession 
 
 # --------------------------------- workers ---------------------------------
 
+_WORKER_STATES = ("online", "draining", "offline")
+
+
+def _workers_url(state: str = "") -> str:
+    return f"/workers?state={state}" if state in _WORKER_STATES else "/workers"
+
+
 @router.get("/workers")
-async def workers_page(request: Request, sess: AsyncSession = Depends(db_session),
+async def workers_page(request: Request, state: str = "", sess: AsyncSession = Depends(db_session),
                        user=Depends(require_role("viewer"))):
-    rows = (await sess.execute(select(Worker).order_by(Worker.id))).scalars().all()
-    return render(request, "workers.html", user, workers=rows)
+    if state not in _WORKER_STATES:
+        state = ""
+    all_rows = (await sess.execute(select(Worker).order_by(Worker.id))).scalars().all()
+    rows = [w for w in all_rows if not state or w.state == state]
+    return render(request, "workers.html", user, workers=all_rows, filtered=rows, state=state)
+
+
+@router.post("/workers/delete-offline")
+async def workers_delete_offline(request: Request, state: str = Form(""),
+                                 sess: AsyncSession = Depends(db_session), user=Depends(admin)):
+    """Убирает из реестра все офлайн-воркеры (зарегистрированные, но не отвечающие)."""
+    rows = (await sess.execute(select(Worker).where(Worker.state == "offline"))).scalars().all()
+    for w in rows:
+        await sess.delete(w)
+    if rows:
+        await audit(sess, user.username, "worker_delete_offline", "worker", "", {"count": len(rows)})
+    await sess.commit()
+    return back(request, _workers_url(state),
+                msg=f"Удалено офлайн-воркеров: {len(rows)}" if rows else "Офлайн-воркеров нет")
 
 @router.post("/workers/{wid}/drain")
-async def workers_drain(request: Request, wid: str, sess: AsyncSession = Depends(db_session),
+async def workers_drain(request: Request, wid: str, state: str = Form(""),
+                        sess: AsyncSession = Depends(db_session),
                         user=Depends(op)):
     await sess.execute(text("UPDATE worker SET state='draining' WHERE id=:i"), {"i": wid})
     await audit(sess, user.username, "worker_drain", "worker", wid)
     await sess.commit()
-    return back(request, "/workers", msg="Воркер переводится в drain")
+    return back(request, _workers_url(state), msg="Воркер переводится в drain")
 
 # ---------------------------------- assets ---------------------------------
 
+_ASSET_FILTERS = ("state", "q", "d_field", "d_from", "d_to")
+
+
+def _assets_url(state: str = "", q: str = "", d_field: str = "", d_from: str = "",
+                d_to: str = "") -> str:
+    """URL страницы ассетов с сохранением активных фильтров (для PRG-редиректов)."""
+    from urllib.parse import urlencode
+    qs = urlencode({k: v for k, v in (("state", state), ("q", q), ("d_field", d_field),
+                                      ("d_from", d_from), ("d_to", d_to)) if v})
+    return f"/assets?{qs}" if qs else "/assets"
+
+
+def _assets_filters(form) -> dict:
+    return {k: (form.get(k) or "") for k in _ASSET_FILTERS}
+
+
 @router.get("/assets")
-async def assets_page(request: Request, state: str = "", q: str = "",
+async def assets_page(request: Request, state: str = "", q: str = "", d_field: str = "discovered",
+                      d_from: str = "", d_to: str = "",
                       sess: AsyncSession = Depends(db_session), user=Depends(require_role("viewer"))):
     stmt = select(Asset).order_by(Asset.discovered_at.desc()).limit(200)
     if state:
         stmt = stmt.where(Asset.state == state)
     if q:
         stmt = stmt.where(Asset.uri.ilike(f"%{q}%"))
+    col = Asset.mtime if d_field == "mtime" else Asset.discovered_at
+    try:
+        if d_from:
+            stmt = stmt.where(col >= dt.datetime.combine(
+                dt.date.fromisoformat(d_from), dt.time.min, tzinfo=dt.timezone.utc))
+        if d_to:
+            stmt = stmt.where(col < dt.datetime.combine(
+                dt.date.fromisoformat(d_to), dt.time.min, tzinfo=dt.timezone.utc)
+                + dt.timedelta(days=1))
+    except ValueError:
+        pass  # мусорные даты в query-строке — игнорируем фильтр, страницу не ломаем
     assets = (await sess.execute(stmt)).scalars().all()
     presets = (await sess.execute(select(Preset).where(Preset.enabled))).scalars().all()
-    return render(request, "assets.html", user, assets=assets, presets=presets, state=state, q=q)
+    return render(request, "assets.html", user, assets=assets, presets=presets, state=state, q=q,
+                  d_field="mtime" if d_field == "mtime" else "discovered",
+                  d_from=d_from, d_to=d_to, asset_ids=[str(a.id) for a in assets])
+
+
+@router.post("/assets/bulk-jobs")
+async def assets_bulk_jobs(request: Request, sess: AsyncSession = Depends(db_session),
+                           user=Depends(op)):
+    """Постановка задач сразу для выбранных ассетов (галки в таблице)."""
+    form = await request.form()
+    f = _assets_filters(form)
+    url = _assets_url(**f)
+    ids_raw = [x for x in form.getlist("asset_ids") if x]
+    preset_name = form.get("preset_name") or None
+    kind = form.get("kind") or "transcode"
+    if kind not in ("transcode", "capture", "fetch", "probe"):
+        kind = "transcode"
+    try:
+        priority = max(0, min(1000, int(str(form.get("priority") or 100))))
+    except ValueError:
+        priority = 100
+    if not ids_raw:
+        return back(request, url, err="Не выбраны ассеты")
+    if len(ids_raw) > 1000:
+        return back(request, url, err="Слишком большой выбор (макс. 1000 за раз)")
+    created = dup = fail = 0
+    first_err = ""
+    await request.app.state.registry.ensure_fresh(sess)
+    for raw in ids_raw:
+        try:
+            aid = uuid.UUID(str(raw))
+        except ValueError:
+            fail += 1
+            continue
+        try:
+            payload = JobCreate(kind=kind, asset_id=aid, preset_name=preset_name, priority=priority)
+            _, ok, _out = await create_job(sess, payload, user.username,
+                                           request.app.state.registry)
+            if ok:
+                created += 1
+            else:
+                dup += 1
+        except (ConfigInvalidError, ValueError, KeyError) as e:
+            fail += 1
+            first_err = first_err or str(e)
+    if created:
+        await audit(sess, user.username, "job_create_bulk", "asset", "",
+                    {"count": created, "preset": preset_name})
+    try:
+        await sess.commit()
+    except Exception as e:  # noqa: BLE001 — транзакция уже битая, откатываем и чистим session
+        await sess.rollback()
+        return back(request, url, err=f"Не удалось поставить задачи: {e}")
+    parts = [f"Создано задач: {created}"] if created else []
+    if dup:
+        parts.append(f"уже в очереди: {dup}")
+    if fail:
+        parts.append(f"ошибок: {fail}")
+    msg = ", ".join(parts)
+    err = first_err if (not created and first_err) else ""
+    return back(request, url, msg=msg if created or dup else "",
+                err=err or ("" if created or dup else "Ни одна задача не создана"))
+
+
+@router.post("/assets/delete")
+async def assets_delete(request: Request, sess: AsyncSession = Depends(db_session),
+                        user=Depends(op)):
+    """Удаление выбранных записей реестра ассетов (файлы в источниках не трогаем)."""
+    form = await request.form()
+    f = _assets_filters(form)
+    url = _assets_url(**f)
+    ids: list[uuid.UUID] = []
+    for raw in form.getlist("asset_ids"):
+        try:
+            ids.append(uuid.UUID(str(raw)))
+        except ValueError:
+            pass
+    if not ids:
+        return back(request, url, err="Не выбраны ассеты")
+    if len(ids) > 2000:
+        return back(request, url, err="Слишком большой выбор (макс. 2000 за раз)")
+    res = await sess.execute(sa_delete(Asset).where(Asset.id.in_(ids)))
+    n = res.rowcount or 0
+    await audit(sess, user.username, "asset_delete_bulk", "asset", "", {"count": n})
+    await sess.commit()
+    return back(request, url, msg=f"Удалено записей: {n}. "
+                                  "Файлы в папках-источниках не удалены — сканер обнаружит их заново.")
 
 # ---------------------------------- users ----------------------------------
 
