@@ -80,6 +80,11 @@ class VerifyFailed(MFError):
     error_class, code, retryable = "source_invalid", "verify_failed", False
 
 
+class ExecFailedError(MFError):
+    """Произвольная команда (exec-шаг) завершилась с ненулевым кодом."""
+    error_class, code, retryable = "exec_failed", "nonzero_exit", False
+
+
 # --- классификация stderr ffmpeg / ffmbc -----------------------------------
 _HW_PATTERNS = (
     r"Cannot load (libnvidia|libcuda)", r"No capable devices found",

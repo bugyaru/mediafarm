@@ -73,6 +73,7 @@ class Settings(BaseSettings):
     ffprobe_path: str = "/usr/local/bin/ffprobe"
     ffmbc_path: str = "/usr/local/bin/ffmbc"
     ffmbc_enabled: bool = True
+    exec_bin_allowlist: str = ""    # csv glob для шага exec; пусто = разрешено всё
     ytdlp_path: str = "/usr/local/bin/yt-dlp"
     ytdlp_timeout_s: int = 60
     ytdlp_verbose: bool = False     # --verbose в yt-dlp (очень подробный лог)

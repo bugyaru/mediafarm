@@ -24,7 +24,7 @@ class Pipeline:
         for idx, step in enumerate(ctx.spec.steps):
             ctx.check_cancel()
             ctx.set_step(idx)
-            handler = self.handlers.get(step.id)
+            handler = self.handlers.get(step.id) or self.handlers.get(step.id.split(":", 1)[0])
             if handler is None:
                 await ctx.step_start(idx, step.id, step.engine)
                 await ctx.step_finish(idx, "skipped", {"reason": "no handler"})

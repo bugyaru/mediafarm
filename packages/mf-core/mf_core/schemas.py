@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 import uuid
 from typing import Any, Literal
 
@@ -9,8 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from mf_core.errors import ConfigInvalidError
 
 Engine = Literal["ffmpeg", "ffmbc", "ytdlp", "python"]
-STEP_IDS = ("acquire", "probe", "transcode", "thumbnail", "verify", "publish", "notify")
+STEP_IDS = ("acquire", "probe", "transcode", "thumbnail", "verify", "publish", "notify", "exec")
 GPU_ENGINES = {"ffmpeg"}          # ffmbc/yt-dlp не используют CUDA напрямую
+_EXEC_SUFFIX = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 
 
 class ORMModel(BaseModel):
@@ -78,12 +80,35 @@ class StepSpec(BaseModel):
     path: str | None = None
     on_conflict: Literal["skip", "overwrite", "version"] = "skip"
     at: list[str] = Field(default_factory=list)
+    # --- шаг exec: произвольная команда из шаблона (см. mf_core.media.execstep) ---
+    cmd: str | list[str] | None = None
+    app: str | None = None
+    input_cmd: list[str] = Field(default_factory=list)
+    filters_cmd: list[str] = Field(default_factory=list)
+    output_cmd: list[str] = Field(default_factory=list)
+    env: dict[str, str] = Field(default_factory=dict)
+    out_name: str | None = None      # имя файла результата (без расширения)
+    out_ext: str | None = None       # расширение результата; по умолчанию из container
+    out_glob: str | None = None      # искать результат по glob в workdir (yt-dlp и т.п.)
+    stdout_file: str | None = None   # писать stdout процесса в этот файл (iconv и т.п.)
 
     @field_validator("id")
     @classmethod
     def _known(cls, v: str) -> str:
-        if v not in STEP_IDS:
-            raise ValueError(f"неизвестный шаг {v!r}; допустимы {STEP_IDS}")
+        base, sep, suffix = v.partition(":")
+        if base not in STEP_IDS:
+            raise ValueError(f"неизвестный шаг {base!r}; допустимы {STEP_IDS}")
+        if sep and not _EXEC_SUFFIX.match(suffix):
+            raise ValueError("exec:<имя> — суффикс [a-z0-9][a-z0-9_-]{0,31}")
+        if sep and base != "exec":
+            raise ValueError(f"суффикс через ':' разрешён только у шага exec, не {base!r}")
+        return v
+
+    @field_validator("out_name", "stdout_file")
+    @classmethod
+    def _safe_name(cls, v: str | None) -> str | None:
+        if v and ("/" in v or "\\" in v or ".." in v or v.startswith(".")):
+            raise ValueError("имя файла результата не должно содержать путей")
         return v
 
 
@@ -102,12 +127,13 @@ class PresetSpec(BaseModel):
     @model_validator(mode="after")
     def _validate(self):
         ids = [s.id for s in self.steps]
+        bases = [s.id.split(":", 1)[0] for s in self.steps]
         if not ids:
             raise ValueError("preset: пустой список шагов")
         if len(set(ids)) != len(ids):
             raise ValueError("preset: id шагов должны быть уникальны")
-        if "publish" in ids and "acquire" not in ids and "transcode" not in ids:
-            raise ValueError("preset: publish требует acquire или transcode")
+        if "publish" in bases and not {"acquire", "transcode", "exec"} & set(bases):
+            raise ValueError("preset: publish требует acquire, transcode или exec")
         engines = {s.engine for s in self.steps if s.engine}
         # ffmbc/yt-dlp не умеют CUDA — GPU-требование снимаем автоматически
         if engines and not (engines & GPU_ENGINES):
@@ -116,6 +142,8 @@ class PresetSpec(BaseModel):
         if self.requires_gpu:
             self.selector.setdefault("gpu", "nvidia")
         for s in self.steps:
+            if s.id.split(":", 1)[0] == "exec" and not s.cmd:
+                raise ValueError(f"шаг {s.id!r}: exec требует непустой cmd")
             if s.id == "publish" and not (s.storage and s.path):
                 raise ValueError("шаг publish: обязательны storage и path")
             if s.id == "transcode" and s.video is None:

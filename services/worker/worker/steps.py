@@ -5,6 +5,7 @@ import dataclasses
 import hashlib
 import json
 import shutil
+import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -14,15 +15,21 @@ import httpx
 from sqlalchemy import text
 
 from mf_core.errors import (
-    ConfigInvalidError, HWAccelError, PublishConflictError, ResourceError, SourceInvalidError,
+    ConfigInvalidError, ExecFailedError, HWAccelError, PublishConflictError, ResourceError,
+    SourceInvalidError,
 )
 from mf_core.media import ytdlp
+from mf_core.media.execstep import (
+    MEDIA_TOOLS, app_command, build_ctx, check_allowed, find_output, render_argv,
+    render_str, split_cmd, uses_placeholder,
+)
 from mf_core.media.ffmbc import build_ffmbc_generic, build_imx
 from mf_core.media.ffmpeg import (
     build_loudnorm_pass1, build_thumbnail, build_transcode, parse_loudnorm,
 )
 from mf_core.media.probe import detect_interlace, ffprobe
 from mf_core.media.progress import run_media
+from mf_core.media.proc import run_streaming
 from mf_core.media.verify import verify_output
 from mf_core.models import Artifact
 from mf_core.schemas import StepSpec
@@ -268,8 +275,7 @@ async def thumbnail(step: StepSpec, ctx: JobContext) -> dict[str, Any]:
 
 # ---------------------------------- verify ---------------------------------
 async def verify(step: StepSpec, ctx: JobContext) -> dict[str, Any]:
-    out = (ctx.outputs.get("transcode") or ctx.outputs.get("capture")
-           or ctx.outputs.get("acquire") or {})
+    out = _result_out(ctx)
     path = out.get("path") or out.get("input")
     if not path:
         raise ConfigInvalidError("verify: нечего проверять")
@@ -281,9 +287,7 @@ async def verify(step: StepSpec, ctx: JobContext) -> dict[str, Any]:
 
 # ---------------------------------- publish --------------------------------
 async def publish(step: StepSpec, ctx: JobContext) -> dict[str, Any]:
-    out = (ctx.outputs.get("transcode") or ctx.outputs.get("capture")
-           or ctx.outputs.get("acquire") or {})
-    src_path = out.get("path") or out.get("input")
+    src_path = (_result_out(ctx)).get("path") or (_result_out(ctx)).get("input")
     if not src_path or not Path(src_path).is_file():
         raise ConfigInvalidError("publish: локальный результат не найден")
 
@@ -354,6 +358,90 @@ async def notify(step: StepSpec, ctx: JobContext) -> dict[str, Any]:
     ctx.log(f"webhook ответил {r.status_code}")
     return {"status": r.status_code}
 
+# ---------------------------------- exec -----------------------------------
+def _result_out(ctx: JobContext) -> dict[str, Any]:
+    """Цепочка «что публиковать/проверять»: transcode/capture, затем последний
+    exec с созданным файлом, затем acquire."""
+    out = ctx.outputs.get("transcode") or ctx.outputs.get("capture")
+    if out:
+        return out
+    for st in ctx.spec.steps:
+        if st.id.split(":", 1)[0] == "exec":
+            o = ctx.outputs.get(st.id)
+            if isinstance(o, dict) and o.get("path"):
+                out = o
+    return out or ctx.outputs.get("acquire") or {}
+
+
+async def exec_cmd(step: StepSpec, ctx: JobContext) -> dict[str, Any]:
+    """Шаг exec: произвольная команда из шаблона (ffmpeg/ffmbc/yt-dlp/iconv/...).
+
+    Формат — «app <input_cmd> -i <in_file> <filters_cmd> <output_cmd> <out_file>»:
+    app берётся из step.app (алиас или бинарь из PATH), аргументы — из step.cmd,
+    плейсхолдеры подставляет mf_core.media.execstep. Shell не используется."""
+    if not step.cmd:
+        raise ConfigInvalidError(f"шаг {step.id!r}: пусто cmd")
+    ctx.check_cancel()
+    tokens = split_cmd(step.cmd)
+    stem = step.out_name or "".join(c if c.isalnum() or c in "-_" else "_" for c in step.id)
+    ext = CONTAINER_EXT.get((step.out_ext or step.container or "").lower(),
+                            (step.out_ext or "bin").lstrip("."))
+    out_file = ctx.workdir / f"{stem}.{ext}"
+    binary = app_command(step.app, ctx.s) if step.app else ""
+    pctx = build_ctx(step=step, settings=ctx.s, binary=binary, in_file=ctx.input,
+                     out_file=out_file, workdir=ctx.workdir,
+                     url=ctx.job.params.get("url"), params=ctx.job.params,
+                     probe=(ctx.info.to_dict() if ctx.info else {}), meta=ctx.yt_info,
+                     preset_name=ctx.spec.name, job_id=str(ctx.job.id))
+    if step.app:
+        argv = [binary, *render_argv(tokens, pctx)]
+    else:  # первый токен cmd — это и есть бинарь
+        argv = render_argv(tokens, pctx)
+        binary = argv[0]
+    check_allowed(binary, ctx.s.exec_bin_allowlist)
+
+    env = ({k: render_str(str(v), pctx) for k, v in step.env.items()} if step.env else None)
+    stdout_path = str(ctx.workdir / step.stdout_file) if step.stdout_file else None
+    tool = binary.rsplit("/", 1)[-1]
+    is_media = tool in MEDIA_TOOLS and not stdout_path
+    await ctx.set_cmdline(argv)
+    ctx.log(f"exec [{tool}]")
+    started_wall = time.time()
+
+    if is_media:
+        res = await run_media(argv, duration_s=(ctx.info.duration if ctx.info else None),
+                              on_progress=ctx.on_progress, on_log=ctx.log_cb(tool),
+                              cancel=ctx.cancel, stdin_q=True, settings=ctx.s,
+                              engine=tool, codec=step.out_ext or "exec",
+                              log_file=str(ctx.workdir / f"{step.id}.log"))
+        rc, elapsed = res.returncode, res.elapsed_s
+    else:
+        stall = (step.model_extra or {}).get("stall_timeout_s")  # молчаливые тулзы
+        res = await run_streaming(argv, on_log=ctx.log_cb(tool), cancel=ctx.cancel,
+                                  stall_timeout_s=stall or (ctx.s.stall_timeout_s * 10),
+                                  settings=ctx.s, env=env, stdout_file=stdout_path,
+                                  log_file=str(ctx.workdir / f"{step.id}.log"))
+        rc, elapsed = res.returncode, res.elapsed_s
+
+    ctx.log(f"exec [{tool}] завершён rc={rc} за {elapsed:.2f} c", tool=tool)
+    if rc != 0:
+        raise ExecFailedError(f"{tool}: код {rc}", tool=tool, rc=rc,
+                              tail=(getattr(res, "stderr_tail", None) or [])[-20:])
+
+    path = find_output(workdir=ctx.workdir, out_file=out_file, stdout_file=step.stdout_file,
+                       used_out_file=uses_placeholder(step.cmd, "out_file"),
+                       out_glob=step.out_glob, started_wall=started_wall)
+    wants_out = bool(step.stdout_file or step.out_glob
+                     or uses_placeholder(step.cmd, "out_file"))
+    if wants_out and (path is None or not path.exists()):
+        raise ExecFailedError(f"{tool}: команда завершилась, но не создала результат",
+                              tool=tool, rc=rc)
+    ctx.metrics.update({"exec_tool": tool, "exec_rc": rc})
+    return {"path": str(path) if path else None,
+            "size": path.stat().st_size if path and path.exists() else 0,
+            "engine": "exec", "tool": tool, "rc": rc}
+
+
 async def capture(step: StepSpec, ctx: JobContext) -> dict[str, Any]:
     from mf_core.media.ffmpeg import build_capture
     src = ctx.input or ctx.job.params.get("url")
@@ -376,4 +464,5 @@ async def capture(step: StepSpec, ctx: JobContext) -> dict[str, Any]:
 HANDLERS = {
     "acquire": acquire, "probe": probe, "transcode": transcode, "thumbnail": thumbnail,
     "verify": verify, "publish": publish, "notify": notify, "capture": capture,
+    "exec": exec_cmd,
 }

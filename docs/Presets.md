@@ -294,3 +294,101 @@ MediaFarm поддерживает механизм `overrides`, позволя�
 5. **Шаблонизация путей**. В поле `path` шага `publish` активно используйте переменные: `{asset.stem}` (имя файла без расширения), `{yyyy}`, `{mm}`, `{dd}` для автоматического создания структурированных директорий.
 
 Если вам нужно добавить собственный встроенный пресет в код, его следует добавить в словарь `BUILTIN_PRESETS` в файле `packages/mf-core/mf_core/media/presets.py`, после чего он станет доступен через кнопку "Загрузить встроенные" в UI.
+---
+
+## 9. Шаг `exec` — запуск произвольного приложения по шаблону
+
+Кроме типизированных шагов, пресет может описать **любую команду** воркера
+(ffmpeg/ffmbc «как в терминале», yt-dlp, iconv, gzip, mediainfo, свой скрипт...).
+Формат, который вы, вероятно, знали:
+
+```text
+app <input_cmd> -i <in_file> <filters_cmd> <output_cmd> <out_file>
+```
+
+Реализуется полем `cmd` (shell-строка или список токенов) + `app` (бинарь или
+алиас `ffmpeg`/`ffprobe`/`ffmbc`/`yt-dlp` → пути из настроек `MF_*_PATH`).
+**Shell не используется**: команда парсится `shlex`-ом, подстановка идёт по
+токенам и `execve()` — спецсимволы в значениях (`;`, `|`, пробелы) безопасны.
+
+### Плейсхолдеры
+
+| Токен | Значение |
+|---|---|
+| `{in_file}` | локальный путь входа (после `acquire`) |
+| `{out_file}` | `<workdir>/<out_name>.<out_ext или container>` — путь результата |
+| `{workdir}`, `{app}`, `{app_dir}` | песочница задачи, бинарь и его каталог |
+| `{url}` | ссылка задачи (или `{in_file}`, если ссылочки нет) |
+| `{input_cmd}`, `{filters_cmd}`, `{output_cmd}` | списки аргументов из шага — **раскрываются в несколько аргументов** |
+| `{params.xxx}` | параметры задачи (`params` из `job`) |
+| `{probe.width}`, `{probe.height}`, `{probe.duration}` ... | словарь `ffprobe` (нужен шаг `probe` до `exec`) |
+| `{meta.title}` и т.п. | метаданные yt-dlp/парсера (`ctx.yt_info`) |
+| `{yyyy} {mm} {dd} {date} {ts} {asset.stem} {asset.name} {preset.name} {job.id}` | те же токены, что в путях `publish` |
+
+Плейсхолдер **целиком** в токене (`"{output_cmd}"`) раскрывается в список
+аргументов; **внутри** токена (`"/tmp/{params.name}.txt"`) — подставляется
+строкой, не разбивая аргумент. Неизвестный токен — ошибка конфигурации, задача
+не стартует.
+
+### Пример 1: ffmpeg «как в терминале» (CPU, без NVENC)
+
+```json
+{"steps": [
+  {"id": "acquire"}, {"id": "probe"},
+  {"id": "exec:clip", "app": "ffmpeg",
+   "cmd": "-hide_banner -y {input_cmd} -i {in_file} {filters_cmd} {output_cmd} {out_file}",
+   "input_cmd":  ["-ss", "00:01:00", "-t", "00:00:30"],
+   "filters_cmd": ["-vf", "yadif,scale=1280:-2"],
+   "output_cmd": ["-c:v", "libx264", "-preset", "medium", "-crf", "20",
+                   "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"],
+   "container": "mp4"},
+  {"id": "verify", "checks": ["has_video", "size>100000"]},
+  {"id": "publish", "storage": "s3-main", "path": "{yyyy}/{mm}/{asset.stem}_clip.mp4"}
+]}
+```
+
+Для `app: ffmpeg|ffmbc` шаг подключается к парсеру прогресса: в UI видны
+fps/speed/ETA, отмена шлёт `q`/SIGTERM как обычному транскоду.
+
+### Пример 2: ffmbc-транскод в MXF OP1a
+
+```json
+{"id": "exec:mxf", "app": "ffmbc",
+ "cmd": "-y -t {params.duration} -i {in_file} -vcodec mpeg2video -b:v 50M -g 1 -flags +ildct+low_delay -intra_vlc 1 -non_linear_quant 1 -dc 10 -qmin 1 -qmax 12 -top 1 -acodec pcm_s16be -f mxf_d10 {out_file}",
+ "out_ext": "mxf"}
+```
+
+### Пример 3: yt-dlp с поиском результата по glob
+
+```json
+{"id": "exec:fetch", "app": "yt-dlp",
+ "cmd": ["--no-playlist", "-f", "{params.fmt}", "-o", "{workdir}/source.%(ext)s", "{url}"],
+ "out_glob": "source.*"}
+```
+
+`{out_glob}` выбирает самый свежий файл, созданный **во время шага** — так
+`{path}` попадает в `verify`/`publish` наравне с `{out_file}`.
+
+### Пример 4: iconv (утилита без ключа вывода — пишем stdout в файл)
+
+```json
+{"id": "exec:srt", "app": "iconv",
+ "cmd": "-f CP1251 -t UTF-8 {in_file}",
+ "stdout_file": "subtitles.utf8.srt"}
+```
+
+Можно несколько `exec`-шагов подряд (`exec:cut` → `exec:conv` → `exec:fix`),
+`publish` возьмёт файл последнего `exec`, создавшего результат.
+Дополнительно: `env` (словарь переменных, шаблоны работают),
+`out_name` (имя результата без `{out_ext}`), `stall_timeout_s` (таймаут
+«нет вывода» для молчаливых утилит).
+
+### Безопасность
+
+* shell не вызывается вообще; аргументы уходят в `execve` списком;
+* бинарь может быть ограничен allowlist воркера:
+  `MF_EXEC_BIN_ALLOWLIST="ffmpeg,ffprobe,ffmbc,yt-dlp,iconv,gzip,/usr/local/bin/*"`
+  (csv по basename и полному пути; пусто = разрешено всё — пресеты создаёт
+  доверенный оператор с ролью `operator+`);
+* рабочая директория — isolated scratch задачи; `{out_file}`/`stdout_file`
+  не могут выйти за неё (имена с `/` или `..` отклоняются валидацией схемы).

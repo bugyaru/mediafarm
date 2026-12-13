@@ -94,7 +94,10 @@ async def run_streaming(
         cmd: list[str], *, on_line: LineCB | None = None, on_log: LogCB | None = None,
         cancel: asyncio.Event | None = None, stall_timeout_s: int | None = None,
         stdin_q: bool = False, settings: Settings | None = None, log_file: str | None = None,
+        env: dict[str, str] | None = None, stdout_file: str | None = None,
 ) -> ProcResult:
+    """stdout_file: писать stdout бинаря в файл (для шагов exec вроде iconv) —
+    в этом случае on_line/прогресс по stdout недоступны, stderr пишется в лог."""
     s = settings or get_settings()
     stall = stall_timeout_s or s.stall_timeout_s
     tail: deque[str] = deque(maxlen=200)
@@ -102,6 +105,7 @@ async def run_streaming(
     count = 0
     written = 0
     fh = open(log_file, "w", encoding="utf-8") if log_file else None  # noqa: SIM115
+    out_fh = open(stdout_file, "wb") if stdout_file else None         # noqa: SIM115
 
     def emit(stream: str, line: str) -> None:
         nonlocal written
@@ -117,13 +121,17 @@ async def run_streaming(
                 fh.flush()
 
     proc = await asyncio.create_subprocess_exec(
-        *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        *cmd, stdout=out_fh if out_fh is not None else asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
         stdin=asyncio.subprocess.PIPE if stdin_q else asyncio.subprocess.DEVNULL,
+        env={**os.environ, **env} if env else None,
         start_new_session=True, limit=1 << 20,
     )
 
     async def read_stdout() -> None:
         nonlocal last_tick, count
+        if out_fh is not None:          # stdout уходит в файл, не в лог
+            return
         assert proc.stdout is not None
         async for line in iter_lines(proc.stdout):
             last_tick = time.monotonic()
@@ -169,6 +177,8 @@ async def run_streaming(
         if fh:
             fh.flush()
             fh.close()
+        if out_fh:
+            out_fh.close()
 
     return ProcResult(proc.returncode or 0, round(time.monotonic() - started, 2),
                       count, list(tail)[-60:])

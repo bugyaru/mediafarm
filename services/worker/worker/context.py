@@ -23,7 +23,7 @@ from worker.logsink import LogSink
 log = get_logger("mf.job")
 
 WEIGHTS = {"acquire": 10, "probe": 2, "transcode": 75, "thumbnail": 3,
-           "verify": 2, "publish": 8, "notify": 1}
+           "verify": 2, "publish": 8, "notify": 1, "exec": 50}
 
 class JobContext:
     def __init__(
@@ -48,7 +48,7 @@ class JobContext:
         self.yt_info: dict[str, Any] = {}
         self.logs: LogSink | None = None
 
-        self._weights = [WEIGHTS.get(st.id, 5) for st in spec.steps]
+        self._weights = [WEIGHTS.get(st.id.split(":", 1)[0], 5) for st in spec.steps]
         self._total_weight = sum(self._weights) or 1
         self._step_idx = 0
         self._last_emit = 0.0
