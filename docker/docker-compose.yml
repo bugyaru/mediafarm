@@ -34,7 +34,7 @@ services:
       retries: 30
 
   migrate:
-    image: mediafarm/migrations:dev
+    image: ghcr.io/bugyaru/mf-migrations:latest
     build: {context: .., dockerfile: docker/migrations.Dockerfile}
     platform: linux/amd64
     environment: *env
@@ -46,7 +46,7 @@ services:
     depends_on: {postgres: {condition: service_healthy}}
 
   ui:
-    image: mediafarm/ui:dev
+    image: ghcr.io/bugyaru/mf-ui:latest
     build:
       context: ..
       dockerfile: docker/ui.Dockerfile
@@ -58,7 +58,7 @@ services:
     depends_on: {migrate: {condition: service_completed_successfully}}
 
   watcher:
-    image: mediafarm/watcher:dev
+    image: ghcr.io/bugyaru/mf-watcher:latest
     build:
       context: ..
       dockerfile: docker/watcher.Dockerfile
@@ -73,7 +73,7 @@ services:
     depends_on: {migrate: {condition: service_completed_successfully}}
 
   worker-cpu:
-    image: mediafarm/worker:dev-cpu
+    image: ghcr.io/bugyaru/mf-wrk-cpu:latest
     build:
       context: ..
       dockerfile: docker/worker.Dockerfile
@@ -116,7 +116,7 @@ services:
 
 
 #  worker-cuda:
-#    #image: mediafarm/worker:dev-cuda
+#    #image: ghcr.io/bugyaru/mf-wrk-gpu:latest
 #    build:
 #      context: ..
 #      dockerfile: docker/worker.Dockerfile
