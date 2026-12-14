@@ -54,6 +54,10 @@ pyproject.toml          uv-workspace, dev-зависимости, [tool.pytest|r
 1. **Ветка** от `main`; коммиты на русском, императивом (`fix: …`, `docs: …`, `feat: …`).
 2. Правка моделей (`mf_core/models.py`) ⇒ **новая alembic-миграция**:
    `alembic -c alembic.ini revision --autogenerate -m "что"` (в dev — через контейнер миграций).
+   История свёрнута в один `0001_initial` (до релиза); дальше — инкрементальные ревизии от него.
+   Если снова нужно свернуть (dev-БД допускают): заменить chain одним файлом конечного состояния
+   и на существующих БД выполнить `alembic stamp head`, схему сверить `pg_dump --schema-only`
+   со свежепрогнанной.
 3. Правка настроек ⇒ обнови [docs/Configuration.md](Configuration.md) (таблица MF_*).
 4. Тесты: `pytest tests/unit` (baseline 7F/122P — см. RUNBOOK §10, не добавляй новых падений);
    интеграция требует docker-стека; для медиа-логики есть golden-тесты ffmpeg-строк.
