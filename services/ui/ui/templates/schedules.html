@@ -25,8 +25,8 @@
                 {% if s.last_run_at %}<div class="mf-dim">посл: {{ s.last_run_at.strftime('%d.%m %H:%M') }}</div>{% endif %}
             </td>
             <td class="mf-act">
-                <form hx-post="/schedules/{{ s.id }}/toggle" hx-swap="none"><button class="mf-btn mf-btn-sm">{{ 'Выкл' if s.enabled else 'Вкл' }}</button></form>
-                {% if user.role == 'admin' %}
+                {% if can('schedule.manage') %}<form hx-post="/schedules/{{ s.id }}/toggle" hx-swap="none"><button class="mf-btn mf-btn-sm">{{ 'Выкл' if s.enabled else 'Вкл' }}</button></form>{% endif %}
+                {% if can('schedule.delete') %}
                 <form hx-post="/schedules/{{ s.id }}/delete" hx-target="closest tr" hx-swap="outerHTML" hx-confirm="Удалить расписание «{{ s.name }}»?"><button class="mf-btn mf-btn-sm mf-btn-danger">✕</button></form>
                 {% endif %}
             </td>
@@ -38,7 +38,7 @@
 
 <div class="card">
     <h3>Новое расписание</h3>
-    <form hx-post="/schedules" hx-swap="none" class="grid">
+    {% if can('schedule.manage') %}<form hx-post="/schedules" hx-swap="none" class="grid">
         <label>Имя<input name="name" placeholder="nightly_probe" required></label>
         <label>Cron<input name="cron" placeholder="*/5 * * * *" required></label>
         <label>Timezone<input name="timezone" value="UTC"></label>
@@ -46,6 +46,6 @@
         <label class="mf-wide">Job template (JSON)<textarea name="job_template" rows="5">{"kind":"transcode","preset_name":"{{ presets[0].name if presets else '' }}","input_uri":""}</textarea></label>
         <label class="mf-check"><input type="checkbox" name="enabled" checked> включено</label>
         <div class="mf-submit"><button class="mf-btn mf-btn-primary">Сохранить расписание</button></div>
-    </form>
+    </form>{% endif %}
 </div>
 {% endblock %}

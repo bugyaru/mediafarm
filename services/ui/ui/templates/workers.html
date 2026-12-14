@@ -10,7 +10,7 @@
         <a class="mf-chip {% if state=='online' %}active{% endif %}" href="/workers?state=online"><span class="mf-led ok"></span>online <b>{{ n_online }}</b></a>
         <a class="mf-chip {% if state=='draining' %}active{% endif %}" href="/workers?state=draining"><span class="mf-led warn"></span>draining <b>{{ n_draining }}</b></a>
         <a class="mf-chip {% if state=='offline' %}active{% endif %}" href="/workers?state=offline"><span class="mf-led err"></span>offline <b>{{ n_offline }}</b></a>
-        {% if n_offline and user.role == 'admin' %}
+        {% if n_offline and can('worker.remove') %}
         <form style="display:contents">
             <input type="hidden" name="state" value="{{ state }}">
             <button class="mf-btn mf-btn-sm mf-btn-danger"
@@ -36,10 +36,10 @@
             <td>{% set nv = w.capabilities.get('nvenc', w.labels.get('nvenc')) %}<span class="mf-st {{ 's-online' if nv else 's-cancelled' }}">{{ 'да' if nv else 'нет' }}</span></td>
             <td class="mf-small"><span class="mf-led" data-led></span> <span data-ts="{{ w.heartbeat_at.isoformat() }}" data-stale data-led></span></td>
             <td class="mf-act">
-                {% if w.state == 'online' %}
+                {% if w.state == 'online' and can('worker.drain') %}
                 <form hx-post="/workers/{{ w.id }}/drain" hx-swap="none"><input type="hidden" name="state" value="{{ state }}"><button class="mf-btn mf-btn-sm">Drain</button></form>
                 {% endif %}
-                {% if user.role == 'admin' %}
+                {% if can('worker.remove') %}
                 <form hx-post="/workers/{{ w.id }}/delete" hx-target="closest tr" hx-swap="outerHTML" hx-confirm="Удалить воркер «{{ w.id }}» из реестра?"><button class="mf-btn mf-btn-sm mf-btn-danger">✕</button></form>
                 {% endif %}
             </td>

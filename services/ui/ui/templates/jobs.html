@@ -25,7 +25,7 @@
 </div>
 
 <div class="mf-toolbar">
-    <button type="button" id="mf-cancel-visible" class="mf-btn mf-btn-danger mf-btn-sm">Отменить видимые активные</button>
+    {% if can('job.cancel') %}<button type="button" id="mf-cancel-visible" class="mf-btn mf-btn-danger mf-btn-sm">Отменить видимые активные</button>{% endif %}
     <span class="mf-muted mf-small">состояние: <b>{{ state or 'все' }}</b></span>
 </div>
 

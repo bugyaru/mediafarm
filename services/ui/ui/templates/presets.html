@@ -4,7 +4,7 @@
 {% block content %}
 <div class="mf-pagehead">
     <div><h1>Пресеты</h1><p class="mf-sub">Спецификации конвейеров: шаги, кодеки, GPU-требования. Проверка валидирует spec без сохранения.</p></div>
-    <form hx-post="/presets/seed" hx-swap="none"><button class="mf-btn mf-btn-ok">Загрузить встроенные</button></form>
+    {% if can('preset.seed') %}<form hx-post="/presets/seed" hx-swap="none"><button class="mf-btn mf-btn-ok">Загрузить встроенные</button></form>{% endif %}
 </div>
 
 {% if builtins %}
@@ -26,12 +26,12 @@
             <td class="mf-small">{% for s in p.spec.get('steps', []) %}<span class="mf-chip" style="margin:2px">{{ s.get('id','?') }}</span>{% endfor %}</td>
             <td><span class="mf-st {{ 's-online' if p.enabled else 's-cancelled' }}">{{ 'да' if p.enabled else 'нет' }}</span></td>
             <td class="mf-act" style="display: flex; gap: 4px;">
-                <form hx-post="/presets/{{ p.id }}/toggle" hx-swap="none">
+                {% if can('preset.manage') %}<form hx-post="/presets/{{ p.id }}/toggle" hx-swap="none">
                     <button class="mf-btn mf-btn-sm {{ 'mf-btn-ok' if not p.enabled else 'mf-btn-warn' }}" title="{{ 'Включить' if not p.enabled else 'Выключить' }}">
                         {{ 'Вкл' if not p.enabled else 'Выкл' }}
                     </button>
-                </form>
-                {% if user.role == 'admin' %}
+                </form>{% endif %}
+                {% if can('preset.delete') %}
                 <form hx-post="/presets/{{ p.id }}/delete" hx-target="closest tr" hx-swap="outerHTML" hx-confirm="Удалить пресет «{{ p.name }}»?">
                     <button class="mf-btn mf-btn-sm mf-btn-danger" title="Удалить">✕</button>
                 </form>
@@ -43,7 +43,7 @@
     </table>
 </div>
 
-<div class="card">
+{% if can('preset.manage') %}<div class="card">
     <h3>Новый пресет (JSON spec)</h3>
     <textarea id="spec" name="spec" rows="16" spellcheck="false" style="width:100%">{"name":"custom_1080p","version":1,"requires_gpu":false,"steps":[{"id":"probe","engine":"ffmpeg"},{"id":"transcode","engine":"ffmpeg","video":{"codec":"h264_nvenc","cpu_codec":"libx264","bitrate":"6M"},"audio":[{"codec":"aac","bitrate":"192k"}],"scale":{"width":1920,"height":1080,"mode":"fit"}}]}</textarea>
     <div class="mf-note" style="margin:6px 0 12px">шаги: acquire · probe · transcode · thumbnail · verify · publish · notify · двойные кавычки обязательны</div>
@@ -52,5 +52,5 @@
         <button class="mf-btn mf-btn-primary" hx-post="/presets" hx-include="#spec" hx-swap="none">Сохранить</button>
     </div>
     <div id="validation"></div>
-</div>
+</div>{% endif %}
 {% endblock %}

@@ -16,10 +16,10 @@
         </p>
     </div>
     <div class="mf-row">
-        {% if job.state in ('queued','running','retry_scheduled') %}
+        {% if job.state in ('queued','running','retry_scheduled') and can('job.cancel') %}
         <form hx-post="/jobs/{{ job.id }}/cancel" hx-swap="none"><button class="mf-btn mf-btn-danger">Отменить</button></form>
         {% endif %}
-        {% if job.state in ('failed','cancelled') %}
+        {% if job.state in ('failed','cancelled') and can('job.retry') %}
         <form hx-post="/jobs/{{ job.id }}/retry" hx-swap="none"><button class="mf-btn mf-btn-ok">Перезапустить</button></form>
         {% endif %}
         <a class="mf-btn mf-btn-ghost" href="/jobs">← к очереди</a>

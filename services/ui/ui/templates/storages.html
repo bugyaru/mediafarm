@@ -19,9 +19,9 @@
     </header>
 
     <div class="st-toolbar">
-        <button type="button" id="st-test-all" class="st-btn st-btn-primary">
+        {% if can('storage.manage') %}<button type="button" id="st-test-all" class="st-btn st-btn-primary">
             <span class="st-spin" aria-hidden="true"></span><span>Проверить все</span>
-        </button>
+        </button>{% endif %}
         <input id="st-filter" type="search" placeholder="Фильтр: имя, URI, тип…" autocomplete="off">
         <select id="st-status" aria-label="Фильтр по статусу">
             <option value="">любой статус</option>
@@ -39,7 +39,7 @@
 
     {% with oob=False %}{% include "_storages_table.html" %}{% endwith %}
 
-    <section class="st-card">
+    {% if can('storage.manage') %}<section class="st-card">
         <h3>Добавить хранилище</h3>
         <form id="st-add-form" hx-post="/storages" hx-swap="none" class="st-grid">
             <label>Имя
@@ -67,7 +67,7 @@
             <label class="st-check"><input type="checkbox" name="read_only"> только чтение</label>
             <div class="st-submit"><button type="submit" class="st-btn st-btn-primary">Добавить</button></div>
         </form>
-    </section>
+    </section>{% endif %}
 </div>
 <script src="/static/storages.js?v=2" defer></script>
 {% endblock %}

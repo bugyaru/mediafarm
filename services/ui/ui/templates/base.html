@@ -15,15 +15,15 @@
 <nav>
     <span class="mf-brand"><span class="mf-led brand"></span><b>MediaFarm</b><small> console</small></span>
     <span class="mf-navlinks">
-        <a href="/" class="{{ 'active' if p == '/' }}">Дашборд</a>
-        <a href="/jobs" class="{{ 'active' if p.startswith('/jobs') }}">Задачи</a>
-        <a href="/assets" class="{{ 'active' if p.startswith('/assets') }}">Ассеты</a>
-        <a href="/folders" class="{{ 'active' if p.startswith('/folders') }}">Папки</a>
-        <a href="/storages" class="{{ 'active' if p.startswith('/storages') }}">Хранилища</a>
-        <a href="/presets" class="{{ 'active' if p.startswith('/presets') }}">Пресеты</a>
-        <a href="/schedules" class="{{ 'active' if p.startswith('/schedules') }}">Расписания</a>
-        <a href="/workers" class="{{ 'active' if p.startswith('/workers') }}">Воркеры</a>
-        {% if user and user.role == 'admin' %}<a href="/users" class="{{ 'active' if p.startswith('/users') }}">Пользователи</a>{% endif %}
+        {% if can('page.dashboard') %}<a href="/" class="{{ 'active' if p == '/' }}">Дашборд</a>{% endif %}
+        {% if can('page.jobs') %}<a href="/jobs" class="{{ 'active' if p.startswith('/jobs') }}">Задачи</a>{% endif %}
+        {% if can('page.assets') %}<a href="/assets" class="{{ 'active' if p.startswith('/assets') }}">Ассеты</a>{% endif %}
+        {% if can('page.folders') %}<a href="/folders" class="{{ 'active' if p.startswith('/folders') }}">Папки</a>{% endif %}
+        {% if can('page.storages') %}<a href="/storages" class="{{ 'active' if p.startswith('/storages') }}">Хранилища</a>{% endif %}
+        {% if can('page.presets') %}<a href="/presets" class="{{ 'active' if p.startswith('/presets') }}">Пресеты</a>{% endif %}
+        {% if can('page.schedules') %}<a href="/schedules" class="{{ 'active' if p.startswith('/schedules') }}">Расписания</a>{% endif %}
+        {% if can('page.workers') %}<a href="/workers" class="{{ 'active' if p.startswith('/workers') }}">Воркеры</a>{% endif %}
+        {% if can('page.users') %}<a href="/users" class="{{ 'active' if p.startswith('/users') }}">Пользователи</a>{% endif %}
     </span>
     <span class="spacer"></span>
     <span class="mf-topmeta">

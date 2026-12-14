@@ -17,13 +17,11 @@ from mf_core.models import (
 )
 from mf_core.schemas import JobCreate
 from mf_core.util import utcnow
-from ui.deps import current_user, db_session, parse_form, render, require_role, templates
+from ui.deps import current_user, db_session, parse_form, render, require_perm, templates
 from ui.security import create_user, hash_password
 from ui.services import audit, create_job, dry_run_folder, test_storage, validate_preset
 
 router = APIRouter()
-op = require_role("operator")
-admin = require_role("admin")
 
 def back(request: Request, path: str, msg: str = "", err: str = "") -> Response:
     """PRG для обычных форм; для HTMX — HX-Redirect (обрабатывается даже при hx-swap='none')."""
@@ -47,10 +45,12 @@ def _st_flash(kind: str, text: str) -> str:
     return (f'<div id="st-flash" hx-swap-oob="outerHTML" class="st-flash {kind}" role="status">'
             f'{"✓" if kind == "ok" else "✕"} {escape(text)}</div>')
 
-async def _st_table(request: Request, sess: AsyncSession, oob: bool = True) -> str:
+async def _st_table(request: Request, sess: AsyncSession, user=None, oob: bool = True) -> str:
+    from ui.permissions import has_perm
     rows = (await sess.execute(select(Storage).order_by(Storage.name))).scalars().all()
     return templates.get_template("_storages_table.html").render(
-        storages=rows, tests=_st_tests(request), oob=oob)
+        storages=rows, tests=_st_tests(request), oob=oob,
+        user=user, can=lambda perm: has_perm(user, perm))
 
 def _storage_error_hint(err: str) -> str:
     e = err.lower()
@@ -86,7 +86,7 @@ async def _stats_ctx(sess: AsyncSession) -> dict:
 
 @router.get("/")
 async def dashboard(request: Request, sess: AsyncSession = Depends(db_session),
-                    user=Depends(require_role("viewer"))):
+                    user=Depends(require_perm("page.dashboard"))):
     ctx = await _stats_ctx(sess)
     recent = (await sess.execute(select(Job).where(Job.state == "failed")
                                  .order_by(Job.created_at.desc()).limit(10))).scalars().all()
@@ -94,12 +94,12 @@ async def dashboard(request: Request, sess: AsyncSession = Depends(db_session),
 
 @router.get("/partials/stats")
 async def partial_stats(request: Request, sess: AsyncSession = Depends(db_session),
-                        user=Depends(require_role("viewer"))):
+                        user=Depends(require_perm("page.dashboard"))):
     return render(request, "_stats.html", user, **await _stats_ctx(sess))
 
 @router.get("/jobs")
 async def jobs_page(request: Request, state: str = "", sess: AsyncSession = Depends(db_session),
-                    user=Depends(require_role("viewer"))):
+                    user=Depends(require_perm("page.jobs"))):
     stmt = select(Job).order_by(Job.created_at.desc()).limit(200)
     if state:
         stmt = stmt.where(Job.state == state)
@@ -110,7 +110,7 @@ async def jobs_page(request: Request, state: str = "", sess: AsyncSession = Depe
 
 @router.get("/jobs/{jid}")
 async def job_page(request: Request, jid: uuid.UUID, sess: AsyncSession = Depends(db_session),
-                   user=Depends(require_role("viewer"))):
+                   user=Depends(require_perm("page.jobs"))):
     job = await sess.get(Job, jid)
     if job is None:
         raise HTTPException(404, "задача не найдена")
@@ -125,7 +125,7 @@ async def job_page(request: Request, jid: uuid.UUID, sess: AsyncSession = Depend
 
 @router.post("/jobs")
 async def jobs_create(request: Request, sess: AsyncSession = Depends(db_session),
-                      user=Depends(op)):
+                      user=Depends(require_perm("job.create"))):
     form = parse_form(await request.form(), json_fields=("params",), int_fields=("priority",))
     try:
         payload = JobCreate(
@@ -146,7 +146,7 @@ async def jobs_create(request: Request, sess: AsyncSession = Depends(db_session)
 
 @router.post("/jobs/{jid}/cancel")
 async def jobs_cancel(request: Request, jid: uuid.UUID, sess: AsyncSession = Depends(db_session),
-                      user=Depends(op)):
+                      user=Depends(require_perm("job.cancel"))):
     await q.cancel(sess, jid)
     await audit(sess, user.username, "job_cancel", "job", jid)
     await sess.commit()
@@ -154,7 +154,7 @@ async def jobs_cancel(request: Request, jid: uuid.UUID, sess: AsyncSession = Dep
 
 @router.post("/jobs/{jid}/retry")
 async def jobs_retry(request: Request, jid: uuid.UUID, sess: AsyncSession = Depends(db_session),
-                     user=Depends(op)):
+                     user=Depends(require_perm("job.retry"))):
     ok = await q.requeue_manual(sess, jid)
     await audit(sess, user.username, "job_retry", "job", jid)
     await sess.commit()
@@ -165,13 +165,13 @@ async def jobs_retry(request: Request, jid: uuid.UUID, sess: AsyncSession = Depe
 
 @router.get("/storages")
 async def storages_page(request: Request, sess: AsyncSession = Depends(db_session),
-                        user=Depends(require_role("viewer"))):
+                        user=Depends(require_perm("page.storages"))):
     rows = (await sess.execute(select(Storage).order_by(Storage.name))).scalars().all()
     return render(request, "storages.html", user, storages=rows, tests=_st_tests(request))
 
 @router.post("/storages")
 async def storages_create(request: Request, sess: AsyncSession = Depends(db_session),
-                          user=Depends(op)):
+                          user=Depends(require_perm("storage.manage"))):
     try:
         data = parse_form(await request.form(), json_fields=("options",),
                           bool_fields=("read_only", "enabled"))
@@ -193,12 +193,12 @@ async def storages_create(request: Request, sess: AsyncSession = Depends(db_sess
     except Exception as e:  # noqa: BLE001
         await sess.rollback()
         return HTMLResponse(_st_flash("err", f"не удалось создать: {e}"))
-    return HTMLResponse(await _st_table(request, sess)
+    return HTMLResponse(await _st_table(request, sess, user)
                         + _st_flash("ok", f"Хранилище «{obj.name}» добавлено"))
 
 @router.post("/storages/{sid}/test")
 async def storages_test(request: Request, sid: uuid.UUID, sess: AsyncSession = Depends(db_session),
-                        user=Depends(op)):
+                        user=Depends(require_perm("storage.manage"))):
     obj = await sess.get(Storage, sid)
     if obj is None:
         raise HTTPException(404, "хранилище не найдено")
@@ -232,7 +232,7 @@ async def storages_test(request: Request, sid: uuid.UUID, sess: AsyncSession = D
 
 @router.post("/storages/{sid}/delete")
 async def storages_delete(request: Request, sid: uuid.UUID, sess: AsyncSession = Depends(db_session),
-                          user=Depends(admin)):
+                          user=Depends(require_perm("storage.delete"))):
     obj = await sess.get(Storage, sid)
     name = obj.name if obj else ""
     if obj:
@@ -245,11 +245,11 @@ async def storages_delete(request: Request, sid: uuid.UUID, sess: AsyncSession =
         except Exception as e:  # noqa: BLE001
             await sess.rollback()
             return HTMLResponse(_st_flash("err", f"не удалось удалить «{name}»: {e}"))
-    return HTMLResponse(await _st_table(request, sess)
+    return HTMLResponse(await _st_table(request, sess, user)
                         + _st_flash("ok", f"Хранилище «{name}» удалено" if name else "Хранилище уже удалено"))
 
 @router.post("/storages/{sid}/toggle")
-async def storages_toggle(request: Request, sid: uuid.UUID, sess: AsyncSession = Depends(db_session), user=Depends(op)):
+async def storages_toggle(request: Request, sid: uuid.UUID, sess: AsyncSession = Depends(db_session), user=Depends(require_perm("storage.manage"))):
     obj = await sess.get(Storage, sid)
     if obj:
         obj.enabled = not obj.enabled
@@ -260,7 +260,7 @@ async def storages_toggle(request: Request, sid: uuid.UUID, sess: AsyncSession =
 
 @router.get("/storages/{sid}/edit")
 async def storages_edit_form(request: Request, sid: uuid.UUID, sess: AsyncSession = Depends(db_session),
-                             user=Depends(op)):
+                             user=Depends(require_perm("storage.manage"))):
     obj = await sess.get(Storage, sid)
     if not obj:
         raise HTTPException(404, "Хранилище не найдено")
@@ -268,7 +268,7 @@ async def storages_edit_form(request: Request, sid: uuid.UUID, sess: AsyncSessio
 
 @router.post("/storages/{sid}/edit")
 async def storages_edit_save(request: Request, sid: uuid.UUID, sess: AsyncSession = Depends(db_session),
-                             user=Depends(op)):
+                             user=Depends(require_perm("storage.manage"))):
     obj = await sess.get(Storage, sid)
     if not obj:
         raise HTTPException(404, "Хранилище не найдено")
@@ -291,7 +291,7 @@ async def storages_edit_save(request: Request, sid: uuid.UUID, sess: AsyncSessio
 
 @router.get("/storages/{sid}/row")
 async def storages_row(request: Request, sid: uuid.UUID, sess: AsyncSession = Depends(db_session),
-                       user=Depends(require_role("viewer"))):
+                       user=Depends(require_perm("page.storages"))):
     obj = await sess.get(Storage, sid)
     if not obj:
         return HTMLResponse('<tr><td colspan="6" class="mf-empty">Хранилище удалено</td></tr>')
@@ -301,7 +301,7 @@ async def storages_row(request: Request, sid: uuid.UUID, sess: AsyncSession = De
 
 @router.get("/folders")
 async def folders_page(request: Request, sess: AsyncSession = Depends(db_session),
-                       user=Depends(require_role("viewer"))):
+                       user=Depends(require_perm("page.folders"))):
     folders = (await sess.execute(select(WatchFolder).order_by(WatchFolder.name))).scalars().all()
     storages = (await sess.execute(select(Storage).order_by(Storage.name))).scalars().all()
     presets = (await sess.execute(select(Preset).order_by(Preset.name))).scalars().all()
@@ -310,7 +310,7 @@ async def folders_page(request: Request, sess: AsyncSession = Depends(db_session
                   presets=presets, parsers=available())
 
 @router.post("/folders")
-async def folders_create(request: Request, sess: AsyncSession = Depends(db_session), user=Depends(op)):
+async def folders_create(request: Request, sess: AsyncSession = Depends(db_session), user=Depends(require_perm("folder.manage"))):
     data = parse_form(await request.form(),
                       json_fields=("include", "exclude", "parser_opts", "job_template"),
                       int_fields=("poll_interval_s", "stability_s", "max_concurrency"),
@@ -333,7 +333,7 @@ async def folders_create(request: Request, sess: AsyncSession = Depends(db_sessi
 
 @router.post("/folders/{fid}/scan")
 async def folders_scan(request: Request, fid: uuid.UUID, sess: AsyncSession = Depends(db_session),
-                       user=Depends(op)):
+                       user=Depends(require_perm("folder.manage"))):
     await sess.execute(text("UPDATE watch_folder SET scan_requested_at=now() WHERE id=:i"), {"i": fid})
     await audit(sess, user.username, "folder_scan_now", "watch_folder", fid)
     await sess.commit()
@@ -341,7 +341,7 @@ async def folders_scan(request: Request, fid: uuid.UUID, sess: AsyncSession = De
 
 @router.post("/folders/{fid}/toggle")
 async def folders_toggle(request: Request, fid: uuid.UUID, sess: AsyncSession = Depends(db_session),
-                         user=Depends(op)):
+                         user=Depends(require_perm("folder.manage"))):
     obj = await sess.get(WatchFolder, fid)
     if obj:
         obj.enabled = not obj.enabled
@@ -351,7 +351,7 @@ async def folders_toggle(request: Request, fid: uuid.UUID, sess: AsyncSession = 
 
 @router.get("/folders/{fid}/dry-run")
 async def folders_dry_run(request: Request, fid: uuid.UUID, sess: AsyncSession = Depends(db_session),
-                          user=Depends(op)):
+                          user=Depends(require_perm("folder.manage"))):
     obj = await sess.get(WatchFolder, fid)
     if obj is None:
         raise HTTPException(404)
@@ -366,12 +366,12 @@ async def folders_dry_run(request: Request, fid: uuid.UUID, sess: AsyncSession =
 
 @router.get("/presets")
 async def presets_page(request: Request, sess: AsyncSession = Depends(db_session),
-                       user=Depends(require_role("viewer"))):
+                       user=Depends(require_perm("page.presets"))):
     rows = (await sess.execute(select(Preset).order_by(Preset.name, Preset.version.desc()))).scalars().all()
     return render(request, "presets.html", user, presets=rows, builtins=sorted(BUILTIN_PRESETS))
 
 @router.post("/presets")
-async def presets_create(request: Request, sess: AsyncSession = Depends(db_session), user=Depends(op)):
+async def presets_create(request: Request, sess: AsyncSession = Depends(db_session), user=Depends(require_perm("preset.manage"))):
     form = await request.form()
     try:
         spec = validate_spec(json.loads(form.get("spec") or "{}"))
@@ -386,7 +386,7 @@ async def presets_create(request: Request, sess: AsyncSession = Depends(db_sessi
     return back(request, "/presets", msg="Пресет сохранён")
 
 @router.post("/presets/validate")
-async def presets_validate(request: Request, sess: AsyncSession = Depends(db_session), user=Depends(op)):
+async def presets_validate(request: Request, sess: AsyncSession = Depends(db_session), user=Depends(require_perm("preset.manage"))):
     form = await request.form()
     try:
         result = await validate_preset(sess, json.loads(form.get("spec") or "{}"))
@@ -395,14 +395,14 @@ async def presets_validate(request: Request, sess: AsyncSession = Depends(db_ses
     return render(request, "_preset_validation.html", user, result=result)
 
 @router.post("/presets/seed")
-async def presets_seed(request: Request, sess: AsyncSession = Depends(db_session), user=Depends(admin)):
+async def presets_seed(request: Request, sess: AsyncSession = Depends(db_session), user=Depends(require_perm("preset.seed"))):
     created = await seed_presets(sess)
     await audit(sess, user.username, "preset_seed", data={"created": created})
     await sess.commit()
     return back(request, "/presets", msg=f"Добавлено пресетов: {created}")
 
 @router.post("/presets/{pid}/toggle")
-async def presets_toggle(request: Request, pid: uuid.UUID, sess: AsyncSession = Depends(db_session), user=Depends(op)):
+async def presets_toggle(request: Request, pid: uuid.UUID, sess: AsyncSession = Depends(db_session), user=Depends(require_perm("preset.manage"))):
     obj = await sess.get(Preset, pid)
     if obj:
         obj.enabled = not obj.enabled
@@ -414,14 +414,14 @@ async def presets_toggle(request: Request, pid: uuid.UUID, sess: AsyncSession = 
 
 @router.get("/schedules")
 async def schedules_page(request: Request, sess: AsyncSession = Depends(db_session),
-                         user=Depends(require_role("viewer"))):
+                         user=Depends(require_perm("page.schedules"))):
     rows = (await sess.execute(select(Schedule).order_by(Schedule.name))).scalars().all()
     presets = (await sess.execute(select(Preset).order_by(Preset.name))).scalars().all()
     return render(request, "schedules.html", user, schedules=rows, presets=presets,
                   leader=request.app.state.control.leader)
 
 @router.post("/schedules")
-async def schedules_create(request: Request, sess: AsyncSession = Depends(db_session), user=Depends(op)):
+async def schedules_create(request: Request, sess: AsyncSession = Depends(db_session), user=Depends(require_perm("schedule.manage"))):
     data = parse_form(await request.form(), json_fields=("job_template",),
                       int_fields=("misfire_grace_s",), bool_fields=("enabled",))
     try:
@@ -436,7 +436,7 @@ async def schedules_create(request: Request, sess: AsyncSession = Depends(db_ses
 
 @router.post("/schedules/{sid}/toggle")
 async def schedules_toggle(request: Request, sid: uuid.UUID, sess: AsyncSession = Depends(db_session),
-                           user=Depends(op)):
+                           user=Depends(require_perm("schedule.manage"))):
     obj = await sess.get(Schedule, sid)
     if obj:
         obj.enabled = not obj.enabled
@@ -455,7 +455,7 @@ def _workers_url(state: str = "") -> str:
 
 @router.get("/workers")
 async def workers_page(request: Request, state: str = "", sess: AsyncSession = Depends(db_session),
-                       user=Depends(require_role("viewer"))):
+                       user=Depends(require_perm("page.workers"))):
     if state not in _WORKER_STATES:
         state = ""
     all_rows = (await sess.execute(select(Worker).order_by(Worker.id))).scalars().all()
@@ -465,7 +465,7 @@ async def workers_page(request: Request, state: str = "", sess: AsyncSession = D
 
 @router.post("/workers/delete-offline")
 async def workers_delete_offline(request: Request, state: str = Form(""),
-                                 sess: AsyncSession = Depends(db_session), user=Depends(admin)):
+                                 sess: AsyncSession = Depends(db_session), user=Depends(require_perm("worker.remove"))):
     """Убирает из реестра все офлайн-воркеры (зарегистрированные, но не отвечающие)."""
     rows = (await sess.execute(select(Worker).where(Worker.state == "offline"))).scalars().all()
     for w in rows:
@@ -479,7 +479,7 @@ async def workers_delete_offline(request: Request, state: str = Form(""),
 @router.post("/workers/{wid}/drain")
 async def workers_drain(request: Request, wid: str, state: str = Form(""),
                         sess: AsyncSession = Depends(db_session),
-                        user=Depends(op)):
+                        user=Depends(require_perm("worker.drain"))):
     await sess.execute(text("UPDATE worker SET state='draining' WHERE id=:i"), {"i": wid})
     await audit(sess, user.username, "worker_drain", "worker", wid)
     await sess.commit()
@@ -506,7 +506,7 @@ def _assets_filters(form) -> dict:
 @router.get("/assets")
 async def assets_page(request: Request, state: str = "", q: str = "", d_field: str = "discovered",
                       d_from: str = "", d_to: str = "",
-                      sess: AsyncSession = Depends(db_session), user=Depends(require_role("viewer"))):
+                      sess: AsyncSession = Depends(db_session), user=Depends(require_perm("page.assets"))):
     stmt = select(Asset).order_by(Asset.discovered_at.desc()).limit(200)
     if state:
         stmt = stmt.where(Asset.state == state)
@@ -532,7 +532,7 @@ async def assets_page(request: Request, state: str = "", q: str = "", d_field: s
 
 @router.post("/assets/bulk-jobs")
 async def assets_bulk_jobs(request: Request, sess: AsyncSession = Depends(db_session),
-                           user=Depends(op)):
+                           user=Depends(require_perm("asset.enqueue"))):
     """Постановка задач сразу для выбранных ассетов (галки в таблице)."""
     form = await request.form()
     f = _assets_filters(form)
@@ -591,7 +591,7 @@ async def assets_bulk_jobs(request: Request, sess: AsyncSession = Depends(db_ses
 
 @router.post("/assets/delete")
 async def assets_delete(request: Request, sess: AsyncSession = Depends(db_session),
-                        user=Depends(op)):
+                        user=Depends(require_perm("asset.delete"))):
     """Удаление выбранных записей реестра ассетов (файлы в источниках не трогаем)."""
     form = await request.form()
     f = _assets_filters(form)
@@ -616,12 +616,12 @@ async def assets_delete(request: Request, sess: AsyncSession = Depends(db_sessio
 # ---------------------------------- users ----------------------------------
 
 @router.get("/users")
-async def users_page(request: Request, sess: AsyncSession = Depends(db_session), user=Depends(admin)):
+async def users_page(request: Request, sess: AsyncSession = Depends(db_session), user=Depends(require_perm("user.manage"))):
     rows = (await sess.execute(select(AppUser).order_by(AppUser.username))).scalars().all()
     return render(request, "users.html", user, users=rows)
 
 @router.post("/users")
-async def users_create(request: Request, sess: AsyncSession = Depends(db_session), user=Depends(admin)):
+async def users_create(request: Request, sess: AsyncSession = Depends(db_session), user=Depends(require_perm("user.manage"))):
     form = await request.form()
     try:
         new = await create_user(sess, form["username"], form.get("password") or None,
@@ -634,7 +634,7 @@ async def users_create(request: Request, sess: AsyncSession = Depends(db_session
 
 @router.post("/users/{uid}/toggle")
 async def users_toggle(request: Request, uid: uuid.UUID, sess: AsyncSession = Depends(db_session),
-                       user=Depends(admin)):
+                       user=Depends(require_perm("user.manage"))):
     obj = await sess.get(AppUser, uid)
     if obj and obj.id != user.id:
         obj.is_active = not obj.is_active
@@ -645,7 +645,7 @@ async def users_toggle(request: Request, uid: uuid.UUID, sess: AsyncSession = De
 # --- Удаление WatchFolder (6 колонок) ---
 
 @router.post("/folders/{fid}/delete")
-async def folders_delete(fid: uuid.UUID, sess: AsyncSession = Depends(db_session), user=Depends(admin)):
+async def folders_delete(fid: uuid.UUID, sess: AsyncSession = Depends(db_session), user=Depends(require_perm("folder.delete"))):
     obj = await sess.get(WatchFolder, fid)
     if obj:
         await sess.delete(obj)
@@ -656,7 +656,7 @@ async def folders_delete(fid: uuid.UUID, sess: AsyncSession = Depends(db_session
 # --- Удаление Preset (6 колонок) ---
 
 @router.post("/presets/{pid}/delete")
-async def presets_delete(pid: uuid.UUID, sess: AsyncSession = Depends(db_session), user=Depends(admin)):
+async def presets_delete(pid: uuid.UUID, sess: AsyncSession = Depends(db_session), user=Depends(require_perm("preset.delete"))):
     obj = await sess.get(Preset, pid)
     if obj:
         await sess.delete(obj)
@@ -667,7 +667,7 @@ async def presets_delete(pid: uuid.UUID, sess: AsyncSession = Depends(db_session
 # --- Удаление Schedule (7 колонок) ---
 
 @router.post("/schedules/{sid}/delete")
-async def schedules_delete(sid: uuid.UUID, sess: AsyncSession = Depends(db_session), user=Depends(admin)):
+async def schedules_delete(sid: uuid.UUID, sess: AsyncSession = Depends(db_session), user=Depends(require_perm("schedule.delete"))):
     obj = await sess.get(Schedule, sid)
     if obj:
         await sess.delete(obj)
@@ -678,7 +678,7 @@ async def schedules_delete(sid: uuid.UUID, sess: AsyncSession = Depends(db_sessi
 # --- Удаление AppUser (5 колонок) ---
 
 @router.post("/users/{uid}/delete")
-async def users_delete(uid: uuid.UUID, sess: AsyncSession = Depends(db_session), user=Depends(admin)):
+async def users_delete(uid: uuid.UUID, sess: AsyncSession = Depends(db_session), user=Depends(require_perm("user.manage"))):
     obj = await sess.get(AppUser, uid)
     if obj and obj.id != user.id:
         await sess.delete(obj)
@@ -690,7 +690,7 @@ async def users_delete(uid: uuid.UUID, sess: AsyncSession = Depends(db_session),
 # --- Удаление Worker ---
 
 @router.post("/workers/{wid}/delete")
-async def workers_delete(wid: str, sess: AsyncSession = Depends(db_session), user=Depends(admin)):
+async def workers_delete(wid: str, sess: AsyncSession = Depends(db_session), user=Depends(require_perm("worker.remove"))):
     obj = await sess.get(Worker, wid)
     if obj:
         await sess.delete(obj)

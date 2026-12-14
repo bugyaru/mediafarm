@@ -15,6 +15,7 @@
     <td class="st-c-secret">{{ s.secret_ref or '—' }}</td>
     <td class="st-c-ro">{{ 'да' if s.read_only else 'нет' }}</td>
     <td class="st-c-actions">
+        {% if can('storage.manage') %}
         <!-- Кнопка Вкл/Выкл -->
         <form hx-post="/storages/{{ s.id }}/toggle" hx-swap="outerHTML" hx-target="closest tr" style="display:inline-block; margin-right: 4px;">
             <button class="st-btn {{ 'st-btn-ok' if s.enabled else 'st-btn-ghost' }}" title="Включить/Выключить">
@@ -29,11 +30,14 @@
         <button class="st-btn st-btn-test" hx-post="/storages/{{ s.id }}/test" hx-target="#test-{{ s.id }}" hx-swap="innerHTML" title="Проверить соединение">
             <span class="st-spin" aria-hidden="true"></span><span>Проверить</span>
         </button>
+        {% endif %}
 
+        {% if can('storage.delete') %}
         <!-- Кнопка Удалить -->
         <form class="st-del" hx-post="/storages/{{ s.id }}/delete" hx-swap="outerHTML" hx-target="closest tr" hx-confirm="Удалить хранилище «{{ s.name }}»?">
             <button class="st-btn st-btn-danger" title="Удалить">✕</button>
         </form>
+        {% endif %}
     </td>
 </tr>
 <!-- Строка для вывода результатов проверки (остаётся на месте при обновлении верхней строки) -->

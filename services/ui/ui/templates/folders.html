@@ -22,10 +22,12 @@
                 {% if f.last_error %}<div class="mf-small mf-bad">{{ f.last_error.get('message','ошибка')|truncate(60) }}</div>{% endif %}
             </td>
             <td class="mf-act">
+                {% if can('folder.manage') %}
                 <button class="mf-btn mf-btn-sm" hx-get="/folders/{{ f.id }}/dry-run" hx-target="#dry-{{ f.id }}" hx-swap="innerHTML">Dry-run</button>
                 <form hx-post="/folders/{{ f.id }}/scan" hx-swap="none"><button class="mf-btn mf-btn-sm mf-btn-ok">Скан</button></form>
                 <form hx-post="/folders/{{ f.id }}/toggle" hx-swap="none"><button class="mf-btn mf-btn-sm">{{ 'Выкл' if f.enabled else 'Вкл' }}</button></form>
-                {% if user.role == 'admin' %}
+                {% endif %}
+                {% if can('folder.delete') %}
                 <form hx-post="/folders/{{ f.id }}/delete" hx-target="closest tr" hx-swap="outerHTML" hx-confirm="Удалить папку «{{ f.name }}»?"><button class="mf-btn mf-btn-sm mf-btn-danger">✕</button></form>
                 {% endif %}
             </td>
@@ -36,7 +38,7 @@
     </table>
 </div>
 
-<div class="card">
+{% if can('folder.manage') %}<div class="card">
     <h3>Добавить папку наблюдения</h3>
     <form hx-post="/folders" hx-swap="none" class="grid">
         <label>Имя<input name="name" placeholder="in_movies" required></label>
@@ -59,5 +61,5 @@
         <label class="mf-check"><input type="checkbox" name="enabled" checked> включена</label>
         <div class="mf-submit"><button class="mf-btn mf-btn-primary">Добавить папку</button></div>
     </form>
-</div>
+</div>{% endif %}
 {% endblock %}

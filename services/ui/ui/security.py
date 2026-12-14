@@ -16,10 +16,10 @@ from mf_core.config import Settings
 from mf_core.errors import ConfigInvalidError
 from mf_core.models import AppUser
 from mf_core.telemetry import get_logger
+from ui.permissions import ROLE_RANK
 
 log = get_logger("mf.ui.auth")
 _ph = PasswordHasher()
-ROLE_RANK = {"viewer": 0, "operator": 1, "admin": 2}
 MIN_PASSWORD_LEN = 12
 
 

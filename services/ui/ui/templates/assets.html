@@ -51,8 +51,9 @@
 </div>
 
 {# NB: одиночные кавычки — tojson выдаёт двойные; в autoescape=False окружении x-data="..." обрезался #}
+{% set can_bulk = can('asset.enqueue') or can('asset.delete') %}
 <div x-data='assetsBulk({{ asset_ids|tojson }})'>
-    <form id="bulk-form">
+    {% if can_bulk %}<form id="bulk-form">
         {# сохраняем активные фильтры — PRG-редиректы вернут на отфильтрованный список #}
         <input type="hidden" name="state" value="{{ state }}">
         <input type="hidden" name="q" value="{{ q }}">
@@ -62,42 +63,42 @@
         <div class="mf-bulkbar">
             <span class="cnt">Выбрано: <span x-text="sel.length">0</span></span>
             <select name="preset_name" aria-label="Пресет">{% for p in presets %}<option>{{ p.name }}</option>{% endfor %}</select>
-            <button class="mf-btn mf-btn-primary mf-btn-sm" disabled :disabled="!sel.length"
+            {% if can('asset.enqueue') %}<button class="mf-btn mf-btn-primary mf-btn-sm" disabled :disabled="!sel.length"
                     hx-post="/assets/bulk-jobs" hx-include="closest form" hx-swap="none">→ В задачи</button>
             <button class="mf-btn mf-btn-sm" disabled :disabled="!sel.length" name="kind" value="probe"
-                    hx-post="/assets/bulk-jobs" hx-include="closest form" hx-swap="none">Только probe</button>
-            <button class="mf-btn mf-btn-danger mf-btn-sm" disabled :disabled="!sel.length"
+                    hx-post="/assets/bulk-jobs" hx-include="closest form" hx-swap="none">Только probe</button>{% endif %}
+            {% if can('asset.delete') %}<button class="mf-btn mf-btn-danger mf-btn-sm" disabled :disabled="!sel.length"
                     hx-post="/assets/delete" hx-include="closest form" hx-swap="none"
-                    hx-confirm="Удалить выбранные записи из реестра ассетов?&#10;Файлы в папках-источниках останутся; сканер может обнаружить их заново.">Удалить выбранные</button>
+                    hx-confirm="Удалить выбранные записи из реестра ассетов?&#10;Файлы в папках-источниках останутся; сканер может обнаружить их заново.">Удалить выбранные</button>{% endif %}
         </div>
-    </form>
+    </form>{% endif %}
 
     <div class="mf-table-wrap mf-enhance" id="assets-wrap">
         <table class="mf-table">
             <thead><tr>
-                <th><input type="checkbox" x-effect="$el.indeterminate = sel.length > 0 && !allSel"
+                {% if can_bulk %}<th><input type="checkbox" x-effect="$el.indeterminate = sel.length > 0 && !allSel"
                            :checked="allSel" @change="toggleAll($event.target.checked)"
-                           aria-label="Выбрать все на странице" title="Выбрать все на странице"></th>
-                <th>URI</th><th>Тип</th><th>Размер</th><th>Состояние</th><th>Mtime</th><th>Обнаружен</th><th class="mf-act">В задачу</th>
+                           aria-label="Выбрать все на странице" title="Выбрать все на странице"></th>{% endif %}
+                <th>URI</th><th>Тип</th><th>Размер</th><th>Состояние</th><th>Mtime</th><th>Обнаружен</th>{% if can('job.create') %}<th class="mf-act">В задачу</th>{% endif %}
             </tr></thead>
             <tbody>
             {% for a in assets %}
             <tr class="{{ 'mf-err' if a.state in ('failed','broken') else ('mf-ok' if a.state == 'done' else ('mf-run' if a.state == 'processing' else '')) }}">
-                <td><input type="checkbox" class="row-sel" name="asset_ids" value="{{ a.id }}" form="bulk-form" x-model="sel" aria-label="Выбрать ассет"></td>
+                {% if can_bulk %}<td><input type="checkbox" class="row-sel" name="asset_ids" value="{{ a.id }}" form="bulk-form" x-model="sel" aria-label="Выбрать ассет"></td>{% endif %}
                 <td><code data-copy="{{ a.uri }}">{{ a.uri|truncate(72) }}</code></td>
                 <td><span class="mf-kind k-{{ a.kind }}">{{ a.kind }}</span></td>
                 <td class="mf-num" data-bytes="{{ a.size or '' }}"></td>
                 <td><span class="mf-st s-{{ a.state }}">{{ a.state }}</span></td>
                 <td class="mf-small" {% if a.mtime %}data-ts="{{ a.mtime.isoformat() }}"{% endif %}>—</td>
                 <td class="mf-small" data-ts="{{ a.discovered_at.isoformat() }}"></td>
-                <td class="mf-act">
+                {% if can('job.create') %}<td class="mf-act">
                     <form hx-post="/jobs" hx-swap="none" class="mf-row" style="gap:6px">
                         <input type="hidden" name="asset_id" value="{{ a.id }}">
                         <input type="hidden" name="kind" value="transcode">
                         <select name="preset_name" aria-label="Пресет">{% for p in presets %}<option>{{ p.name }}</option>{% endfor %}</select>
                         <button class="mf-btn mf-btn-sm mf-btn-primary">→</button>
                     </form>
-                </td>
+                </td>{% endif %}
             </tr>
             {% else %}<tr><td colspan="8" class="mf-empty">Ассеты не найдены. Настройте папки наблюдения — источники появятся здесь.</td></tr>{% endfor %}
             </tbody>
