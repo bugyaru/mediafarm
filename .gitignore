@@ -7,3 +7,6 @@
 __pycache__/
 *.pyc
 /.venv/
+
+# одноразовый PAT для публикации образов
+ghcr_io_pat.txt
