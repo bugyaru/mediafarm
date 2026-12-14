@@ -9,7 +9,8 @@ cat "$PAT_FILE" | docker login ghcr.io -u bugyary --password-stdin >/dev/null 2>
 declare -A MAP=(
   [mediafarm/ui:dev]=ghcr.io/bugyary/mf-ui:latest
   [mediafarm/watcher:dev]=ghcr.io/bugyary/mf-watcher:latest
-  [mediafarm/worker:dev-cpu]=ghcr.io/bugyary/mf-worker:latest
+  [mediafarm/worker:dev-cpu]=ghcr.io/bugyary/mf-wrk-cpu:latest
+  [mediafarm/worker:dev-cuda]=ghcr.io/bugyary/mf-wrk-gpu:latest
   [mediafarm/migrations:dev]=ghcr.io/bugyary/mf-migrations:latest
 )
 for src in "${!MAP[@]}"; do docker tag "$src" "${MAP[$src]}"; done
