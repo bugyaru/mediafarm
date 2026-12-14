@@ -35,6 +35,8 @@ pydantic-settings): **имя env = `MF_` + имя поля в ВЕРХНЕМ р�
 | `MF_DB_POOL_SIZE` | `10` | размер пула соединений |
 | `MF_DB_MAX_OVERFLOW` | `20` | всплеск сверх пула |
 | `MF_DB_POOL_TIMEOUT_S` | `30` | ожидание свободного конна |
+| `MF_DB_ECHO` | `false` | лог SQL-запросов (отладка) |
+| `MF_DB_STATEMENT_TIMEOUT_MS` | `30000` | `statement_timeout` на соединение |
 
 ## Секреты хранилищ
 
@@ -58,6 +60,9 @@ pydantic-settings): **имя env = `MF_` + имя поля в ВЕРХНЕМ р�
 | `MF_LOG_FLUSH_LINES` | `200` | …или по количеству строк |
 | `MF_LOG_MAX_LINES_PER_JOB` | `200000` | потолок строк на задачу (защита БД) |
 | `MF_LOG_LINE_MAX_CHARS` | `8000` | обрезка гигантских строк |
+| `MF_LOG_PROGRESS_LINES` | `true` | хранить строки прогресса (`stream=progress`) |
+| `MF_LOG_REDACT` | `true` | маскировать пароли/токены/cookies в логах |
+| `MF_LOG_STORAGE` | — (не задано) | хранилище для выгрузки `*.log` после задачи |
 | `MF_LOG_RETENTION_DAYS` | `14` | TTL строк `job_log` (чистит control plane) |
 
 ## Приложение (структурные логи)
@@ -97,7 +102,7 @@ pydantic-settings): **имя env = `MF_` + имя поля в ВЕРХНЕМ р�
 | `MF_FFMPEG_PATH` | `/usr/local/bin/ffmpeg` | бинарь ffmpeg |
 | `MF_FFPROBE_PATH` | `/usr/local/bin/ffprobe` | бинарь ffprobe |
 | `MF_FFMBC_PATH` / `MF_FFMBC_ENABLED` | `/usr/local/bin/ffmbc` / `true` | вещательный ffmbc |
-| `MF_YTDL_PATH` / `MF_YTDL_TIMEOUT_S` / `MF_YTDL_VERBOSE` | `/usr/local/bin/yt-dlp` / `60` / `false` | захват стримов |
+| `MF_YTDLP_PATH` / `MF_YTDLP_TIMEOUT_S` / `MF_YTDLP_VERBOSE` | `/usr/local/bin/yt-dlp` / `60` / `false` | захват стримов |
 | `MF_PROBE_TIMEOUT_S` / `MF_PROBE_ANALYZE_S` | `60` / `10` | ffprobe `-analyzeduration` и ко |
 | `MF_FFMPEG_STOP_GRACE_S` | `10` | grace-остановка (SIGINT → SIGKILL) при cancel |
 | `MF_MEDIA_THREADS` | `0` | `-threads` (0 = авто) |

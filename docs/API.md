@@ -25,7 +25,7 @@ JSON-ответах — берите из HTML любой страницы UI (�
 TOK=$(curl -sb jar $BASE/jobs | grep -o '"X-CSRF-Token": "[^"]*"' | head -1 | sed 's/.*: "//;s/"//')
 ```
 
-Читалки (GET) работают без токена. Пример полного цикла — §4.
+Читалки (GET) работают без токена. Пример полного цикла — раздел 4.
 
 ### Матрица методов/охран
 
@@ -53,7 +53,7 @@ TOK=$(curl -sb jar $BASE/jobs | grep -o '"X-CSRF-Token": "[^"]*"' | head -1 | se
 | `GET /api/v1/jobs?state=&limit=&offset=` | viewer | список (по created_at desc) |
 | `GET /api/v1/jobs/{id}` | viewer | `{job, steps[], events[], artifacts[]}` |
 | `POST /api/v1/jobs` | operator | создать (payload ниже) → `{"id","created","output"}`; дубль → `created:false` |
-| `POST /api/v1/jobs/{id}/cancel` | operator | `{"state":"cancelled"}`; для finished → 409 |
+| `POST /api/v1/jobs/{id}/cancel` | operator | `queued` → `{"state":"cancelled"}`; для `running` — ставит `cancel_requested` и возвращает `{"state":"running"}` (остановится на heartbeat); finished → 409 |
 | `POST /api/v1/jobs/{id}/retry` | operator | только `failed`/`cancelled` → `{"state":"queued"}`, иначе 409 |
 | `PATCH /api/v1/jobs/{id}` | operator | `{"priority": 0..1000, "max_attempts": 1..}` |
 
@@ -62,7 +62,7 @@ Payload `POST /api/v1/jobs` (JobCreate):
 ```jsonc
 {
   "kind": "transcode",            // transcode | capture | fetch | probe
-  // источник — ровно один:
+  // источник — хотя бы один (приоритет url > input_uri > asset_id):
   "asset_id": "uuid",             // из /api/v1/... реестра ассетов (GET /assets в UI-роутере)
   "url": "https://…",             // веб-вход (capture/fetch)
   "input_uri": "smb://…",         // URI хранилища
@@ -83,9 +83,9 @@ Payload `POST /api/v1/jobs` (JobCreate):
 
 | Метод/путь | Роль | Описание |
 |---|---|---|
-| `GET /api/v1/jobs/{id}/logs?after=&before=&limit=&tail=1&step=&tool=&stream=&q=` | viewer | построчный вывод инструментов (`job_log`): курсоры `after`/`before` по id строки, `limit` (default `MF_UI_LOG_PAGE_SIZE`=500, max 5000), `tail=1` — хвост без курсоров; фильтры `step`/`tool`/`stream(stdout|stderr)`/`q` (подстрока) |
-| `GET /api/v1/jobs/{id}/logs/summary` | viewer | `{lines, tools, first, last}` |
-| `GET /api/v1/jobs/{id}/logs/raw?download=1` | viewer | plain text всего лога (≤ `MF_UI_LOG_MAX_PAGE`) |
+| `GET /api/v1/jobs/{id}/logs?after=&before=&limit=&tail=1&step=&tool=&stream=&q=` | viewer | построчный вывод инструментов (`job_log`): курсоры `after`/`before` по id строки, `limit` (default `MF_UI_LOG_PAGE_SIZE`=500, max 5000), `tail=1` — хвост без курсоров; фильтры `step`/`tool`/`stream(stdout\|stderr)`/`q` (подстрока) |
+| `GET /api/v1/jobs/{id}/logs/summary` | viewer | `{job_id, groups:[{step_idx, tool, lines, errors, warnings, first_id, last_id, first_ts, last_ts}], total:{lines, last_id, errors}}` |
+| `GET /api/v1/jobs/{id}/logs/raw?download=1` | viewer | plain text всего лога — потоковая выдача батчами, без лимита на запрос |
 | `GET /api/v1/jobs/{id}/steps/{name}/log` | viewer | лог шага из хранилища (`log_uri`, до 5 МБ) |
 
 ### 2.4 Хранилища
@@ -95,31 +95,31 @@ Payload `POST /api/v1/jobs` (JobCreate):
 | `GET /api/v1/storages` | viewer | список (без секретов) |
 | `POST /api/v1/storages` | operator | `{name, kind(local/nfs/smb/s3/ftp), base_uri, mount_path?, options?{}, secret_ref?, read_only?, enabled?}` → 201 |
 | `PATCH /api/v1/storages/{id}` | operator | частичное обновление |
-| `DELETE /api/v1/storages/{id}` | operator | FK-занятые удаляются с ошибкой (409/500 detail) |
-| `POST /api/v1/storages/{id}/test` | operator | диагностика подключения → `{ok, latency_ms, error, hint…}` (тот же результат, что кнопка «Тест» в UI) |
+| `DELETE /api/v1/storages/{id}` | **admin** | FK-занятые удаляются с ошибкой (409/500 detail) |
+| `POST /api/v1/storages/{id}/test` | operator | диагностика подключения → `{kind, entries[], writable, latency_ms, ok, error?}`; человекочитаемые подсказки (`hint`) добавляет только UI-роут `POST /storages/{id}/test` |
 
 ### 2.5 Папки наблюдения
 
 | Метод/путь | Роль | Примечание |
 |---|---|---|
 | `GET /api/v1/watch-folders` | viewer | |
-| `POST /api/v1/watch-folders` | operator | создать (поля — как форма UI §9) |
+| `POST /api/v1/watch-folders` | operator | создать (поля — как форма UI раздел 9) |
 | `PATCH /api/v1/watch-folders/{id}` | operator | правка |
-| `DELETE /api/v1/watch-folders/{id}` | operator | удалить |
+| `DELETE /api/v1/watch-folders/{id}` | **admin** | удалить |
 | `POST /api/v1/watch-folders/{id}/scan-now` | operator | «Scan now» (внеочередной проход) |
 | `GET /api/v1/watch-folders/{id}/dry-run` | operator | безопасный предпросмотр будущих задач |
 
-(вкл/выкл `enabled` — `PATCH` с полем `enabled`; toggle-кнопка UI использует тот же роут)
+(вкл/выкл — `PATCH {"enabled": true|false}`; кнопка ⏻ в UI использует свой серверный роут `POST /folders/{id}/toggle`, не API)
 
 ### 2.6 Пресеты
 
 | Метод/путь | Роль | Описание |
 |---|---|---|
 | `GET /api/v1/presets` | viewer | список с version/enabled |
-| `POST /api/v1/presets` | operator | `{spec: <YAML/JSON строка или объект>}` — сервер валидирует (`validate_spec`) и сохраняет name/version из спека |
+| `POST /api/v1/presets` | operator | `{spec: <объект>}` (JSON; YAML не принимается) — сервер валидирует (`validate_spec`) и сохраняет name/version из спека |
 | `PATCH /api/v1/presets/{id}` | operator | `spec` / `enabled` / `description` |
-| `POST /api/v1/presets/validate` | operator | та же валидация **без сохранения** → `{ok, errors[]}` |
-| `POST /api/v1/presets/seed` | admin | загрузить `BUILTIN_PRESETS` (proxy_1080p_cpu/nvenc, av1_l40, imx50_pal_ffmbc, loudnorm_archive, stream_capture, fetch_only, web_fetch_only) |
+| `POST /api/v1/presets/validate` | operator | та же валидация **без сохранения**: успех → `{ok:true, spec, warnings[], workers, gpu_workers}`; ошибка → HTTP 400 `{ok:false, error, details}` |
+| `POST /api/v1/presets/seed` | admin | загрузить `BUILTIN_PRESETS` (proxy_1080p_cpu/nvenc, av1_l40, imx50_pal_ffmbc, loudnorm_archive, stream_capture, fetch_only) |
 
 (отключение — `PATCH {"enabled": false}`; удаление пресета доступно только через UI-роут.
 Спеки пресетов — [Presets.md](Presets.md))
@@ -130,7 +130,7 @@ Payload `POST /api/v1/jobs` (JobCreate):
 |---|---|---|
 | `GET /api/v1/workers` | viewer | карточки + heartbeat |
 | `POST /api/v1/workers/{id}/drain` | operator | перестать брать новые |
-| `GET/POST /api/v1/schedules`, `POST /{id}/toggle`, `DELETE /{id}` | operator | cron-расписания (`ScheduleIn`: name, cron, timezone, enabled, job_template, misfire_grace_s) |
+| `GET/POST /api/v1/schedules`, `PATCH /{id}`, `DELETE /{id}` | operator | вкл/выкл — `PATCH {"enabled":…}` (API-роута toggle нет); cron-расписания (`ScheduleIn`: name, cron, timezone, enabled, job_template, misfire_grace_s) |
 | `POST /api/v1/schedules/preview` | viewer | `{next:[ISO…]}` — ближайшие N срабатываний крона |
 | `GET /api/v1/audit?limit=200` | **admin** | журнал действий (ts, actor, action, target, data, ip) |
 | пользователи | **admin** | управление — только через UI (`/users`), API-маршрутов нет |
@@ -150,7 +150,7 @@ Payload `POST /api/v1/jobs` (JobCreate):
 
 | Путь | Охрана | Поток |
 |---|---|---|
-| `GET /ws/jobs?state=` | cookie-сессия (viewer+) | JSON `{id, state, kind, progress, step, worker_id, …}` на каждое изменение задачи (pg LISTEN/NOTIFY, coalescing). `state` — фильтр. keepalive ping каждые 25с. Лимит клиентов `MF_UI_WS_MAX_CLIENTS` |
+| `GET /ws/jobs?state=` | cookie-сессия (viewer+) | по умолчанию — HTML-фрагменты строки задачи (`_job_row.html`); с `?format=json` — JSON `{id, state, progress, attempts, worker_id, error, updated_at}` на каждое изменение задачи (полей kind/step нет) (pg LISTEN/NOTIFY, coalescing). `state` — фильтр. keepalive ping каждые 25с. Лимит клиентов `MF_UI_WS_MAX_CLIENTS` |
 | `GET /ws/jobs/{id}/logs` | cookie-сессия | кадры построчных логов задачи (`MF_UI_LOG_PAGE_SIZE` строк на кадр, затем live-догон по NOTIFY) |
 
 WS использует cookie-аутентификацию браузера; из curl — только как трюк с заголовками,
@@ -176,7 +176,7 @@ until st=$(curl -sb jar $BASE/api/v1/jobs/$ID | jq -r .job.state); \
       [[ $st == succeeded || $st == failed || $st == cancelled ]]; do sleep 2; done
 echo "state=$st"
 
-curl -sb jar "$BASE/api/v1/jobs/$ID/logs?tail=1&stream=stderr" | jq '.[-3:]'   # последние кадры
+curl -sb jar "$BASE/api/v1/jobs/$ID/logs?tail=1&stream=stderr" | jq '.lines[-3:]'   # последние строки (ответ — объект {lines, last_id, has_more, total})
 curl -sb jar -H "X-CSRF-Token: $TOK" -X POST $BASE/api/v1/jobs/$ID/retry      # перезапуск
 ```
 
@@ -203,9 +203,9 @@ curl -sb jar -H "X-CSRF-Token: $TOK" -H 'Content-Type: application/json' -X POST
 curl -sb jar -H "X-CSRF-Token: $TOK" -H 'Content-Type: application/json' -X POST $BASE/api/v1/presets/validate \
   -d '{"spec":{"name":"my_proxy","version":1,"steps":[
         {"id":"acquire"},{"id":"probe"},{"id":"transcode",
-         "video":{"codec":"libx264","scale":{"height":720}},
-         "audio":{"codec":"aac","bitrate":"128k"}},
-        {"id":"publish"}]}}' | jq
+         "video":{"codec":"libx264"},"scale":{"height":720},
+         "audio":[{"codec":"aac","bitrate":"128k"}]},
+        {"id":"publish","storage":"out","path":"{yyyy}/{mm}/{asset.stem}_720p.mp4"}]}}' | jq
 ```
 
 ### 4.4 Аудит и метрики

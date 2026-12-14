@@ -30,7 +30,7 @@ MF_ROLE=worker uv run python -m worker
 ```
 packages/mf-core/       общая библиотека (settings, models, queue, storage, media, parsers, secrets, telemetry, errors)
   mf_core/config.py     ВСЕ env-настройки (префикс MF_) + валидаторы секретов
-  mf_core/models.py     13 SQLAlchemy-таблиц (см. Architecture.md §3)
+  mf_core/models.py     13 SQLAlchemy-таблиц (см. Architecture.md раздел 3)
   mf_core/queue.py      SQL очереди: claim/heartbeat/release/reaper/stats
   mf_core/storage/      бэкенды local|nfs|smb|s3|ftp, registry, шаблоны путей
   mf_core/media/        presets/specs (валидация), args построения, probe, hwaccel, ffmbc
@@ -59,7 +59,7 @@ pyproject.toml          uv-workspace, dev-зависимости, [tool.pytest|r
    и на существующих БД выполнить `alembic stamp head`, схему сверить `pg_dump --schema-only`
    со свежепрогнанной.
 3. Правка настроек ⇒ обнови [docs/Configuration.md](Configuration.md) (таблица MF_*).
-4. Тесты: `pytest tests/unit` (baseline 7F/122P — см. RUNBOOK §10, не добавляй новых падений);
+4. Тесты: `pytest tests/unit` (baseline 7F/122P — см. RUNBOOK раздел 10, не добавляй новых падений);
    интеграция требует docker-стека; для медиа-логики есть golden-тесты ffmpeg-строк.
 5. UI-фичи проверяй в браузере + Playwright (chromium недоступен на macOS13/arm64 →
    `launch(channel="chrome")`).
@@ -99,7 +99,7 @@ docker buildx build --platform linux/amd64 --load -t mediafarm/migrations:dev \
 ```
 
 Одним махом: `bash scripts/build_images.sh` (или `make images`). Типовые сбои (DNS uv, «старый
-образ», QEMU-таймауты) — [Deployment-Docker.md](Deployment-Docker.md) §6.
+образ», QEMU-таймауты) — [Deployment-Docker.md](Deployment-Docker.md) раздел 6.
 
 ## 5. Тесты
 

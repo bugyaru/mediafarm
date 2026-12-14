@@ -7,8 +7,8 @@ Ingress), Watcher, Worker-CPU, опционально Worker-CUDA, секрет�
 ## 1. Предварительно
 
 - Kubernetes ≥ 1.27, helm 3;
-- образы `mediafarm/{ui,watcher,worker,media-base,migrations}` собраны и запушены в ваш
-  registry (см. [Development.md](Development.md) §6 / `scripts/build_images.sh`), тег —
+- образы `mediafarm/{ui,watcher,worker,migrations}` собраны и запушены (media-base — промежуточный build-слой, чарту не нужен; либо публичные ghcr.io/bugyaru/*) в ваш
+  registry (см. [Development.md](Development.md) раздел 6 / `scripts/build_images.sh`), тег —
   `image.tag`; при приватном registry — `imagePullSecrets`;
 - PostgreSQL 16 (отдельно: CloudNativePG/Зорр/managed) **или** свой инстанс в кластере —
   чарт БД не деплоит; подключение через `secrets.dbDsn`;
@@ -61,8 +61,8 @@ pdb: {enabled: true}              # PodDisruptionBudget для ui/workers
 ```bash
 helm upgrade --install mf deploy/helm/mediafarm -n mediafarm --create-namespace \
   --set secrets.dbDsn="$DB_DSN" \
-  --set secrets.uiSecretKey="$(openssl rand -urlsafe 48)" \
-  --set secrets.internalToken="$(openssl rand -urlsafe 24)" \
+  --set secrets.uiSecretKey="$(openssl rand -base64 48 | tr "+/" "-_")" \
+  --set secrets.internalToken="$(openssl rand -base64 24 | tr "+/" "-_")" \
   --set secrets.uiBootstrapPassword="$(openssl rand -base64 18 | tr -d '=+/')" \
   --set config.MF_UI_BASE_URL="https://mf.example.com" \
   --set ui.ingress.host=mf.example.com
@@ -70,7 +70,7 @@ helm upgrade --install mf deploy/helm/mediafarm -n mediafarm --create-namespace 
 
 Ещё чище — управлять Secret снаружи (sealed-secrets/External Secrets/Vault):
 `--set existingSecret=my-mf-secret` (секрет должен содержать ключи `db-dsn`, `ui-secret-key`,
-`ui-internal-token`, `ui-bootstrap-password`, `keda-connection`, ключи хранилищ — см.
+`internal-token`, `ui-bootstrap-password`, `keda-connection`, ключи хранилищ — см.
 `templates/secret.yaml`). Тогда `secrets.*` в values не трогаем вовсе.
 
 ## 4. Что деплоится
@@ -114,7 +114,7 @@ helm uninstall mf -n mediafarm    # PVC/pgdata/minio остаются
    (Если поле пустое и БД была пуста — пароль напечатан в логах пода UI.)
 2. Хранилища: создайте `in` (smb/nfs/local) и `out` (s3) c `secret_ref` и проверьте кнопку «Тест».
 3. «Пресеты → Загрузить встроенные», затем папка наблюдения с авто-пресетом — дальше всё
-   само; сценарии в [UI.md](UI.md) §17 и [API.md](API.md) §4.
+   само; сценарии в [UI.md](UI.md) раздел 17 и [API.md](API.md) раздел 4.
 4. S3 `options`: `{"endpoint": "http://minio.mediafarm.svc:9000", "region": "us-east-1", "verify_tls": false}`.
 5. `config.MF_UI_BASE_URL` должен совпадать с фактическим https-адресом — иначе cookie
    `Secure` не включится и OIDC redirect слетит.

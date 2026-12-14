@@ -21,19 +21,22 @@ pipeline шагов пресета (`acquire → probe → transcode/capture/exe
 
 ```bash
 # 1. секреты стека (файл вне git)
-cat > docker/.env <<'ENV'
-MF_UI_SECRET_KEY=*** openssl rand -urlsafe 48)
-MF_UI_BOOTSTRAP_PASSWORD=*** rand -base64 18 | tr -d '=+/')
-MF_UI_INTERNAL_TOKEN=*** rand -urlsafe 24)
+cat > docker/.env <<EOF
+MF_UI_SECRET_KEY=$(openssl rand -base64 48 | tr '+/' '-_')
+MF_UI_BOOTSTRAP_PASSWORD=$(openssl rand -base64 18 | tr -d '=+/')
+MF_UI_INTERNAL_TOKEN=$(openssl rand -base64 24 | tr '+/' '-_')
 S3_ACCESS_KEY=mfadmin
-S3_SECRET_KEY=*** rand -base64 14)
-SMB_USER=
-SMB_PASSWORD=
-***
+S3_SECRET_KEY=$(openssl rand -base64 14 | tr -d '=+/')
+# compose использует строгую подстановку \${SMB_USER:?…} — значения обязаны быть непустыми;
+# без SMB-шар можно оставить заглушки
+SMB_USER=smbguest
+SMB_PASSWORD=smb-placeholder
+EOF
 chmod 600 docker/.env
 
-# 2. сборка и подъём (или `make compose-up`)
-bash scripts/build_images.sh
+# 2. подъём: compose ссылается на публичные образы ghcr.io/bugyaru/*:latest;
+#    локальная пересборка — bash scripts/build_images.sh (или `make compose-up`)
+docker compose -f docker/docker-compose.yml pull
 docker compose -f docker/docker-compose.yml up -d
 ```
 
@@ -45,7 +48,7 @@ docker compose -f docker/docker-compose.yml up -d
 
 | Цель | Что делает |
 |---|---|
-| `make images` | собрать все образы (app-base → media-base → сервисы, linux/amd64) |
+| `make images` | собрать app-base и образы сервисов (linux/amd64; слои media-base готовятся отдельно — см. комментарии в `scripts/build_images.sh`) |
 | `make compose-up` / `compose-down` / `compose-logs` | цикл локального стека |
 | `make e2e` | полный сквозной тест на чистом стеке (`scripts/e2e_compose.sh`) |
 | `make vendor` | переобновить vendored htmx/Alpine в `services/ui/ui/static/vendor/` |
@@ -67,12 +70,14 @@ docker compose -f docker/docker-compose.yml up -d
 | [docs/Development.md](docs/Development.md) | разработка: окружение, тесты, пересборка образов |
 | [docs/Storages.md](docs/Storages.md) | подсистема хранилищ: типы, шаблоны путей, траверсал-защита |
 | [docs/Presets.md](docs/Presets.md) | справочник пресетов и pipeline-шагов (включая `exec`) |
+| [docs/Folders.md](docs/Folders.md) | папки наблюдения: фильтры, «зрелость» файлов, переводчики манифестов, архив |
 | [docs/advanced/Pipeline.md](docs/advanced/Pipeline.md) | внутренности выполнения pipeline в воркере |
 
 ## Структура репозитория
 
 ```
-packages/mf-core/     общая библиотека: config, models (13 таблиц), queue, storage-бэкенды,
+packages/mf-core/     общая библиотека: config, models (13 ORM-классов; в схеме 14 таблиц —
+                      job_log создаётся только миграцией), queue, storage-бэкенды,
                       parsers, media (presets/specs/probe), errors
 services/ui/          FastAPI: страницы (/), REST (/api/v1), internal API, WS, control plane
 services/watcher/     сканеры папок, стабильность файлов, авто-задачи, архивирование
@@ -80,7 +85,7 @@ services/worker/      исполнение задач: слоты CPU/GPU, lease
 migrations/           alembic-миграции (запускаются контейнером `migrate`)
 docker/               Dockerfile'ы + docker-compose.yml (+ dev-override compose.dev.yml)
 deploy/helm/          helm-чарт Kubernetes (UI/watcher/workers, KEDA, мониторинг)
-scripts/              build_images.sh, e2e_compose.sh, vendor_assets.sh
+scripts/              build_images.sh, publish_ghcr.sh, e2e_compose.sh, vendor_assets.sh
 docs/                 документация (индекс — docs/README.md)
 tests/                unit / integration / golden (ffmpeg-команды)
 ```

@@ -22,7 +22,7 @@
 10. [Пресеты](#10-пресеты-presets)
 11. [Расписания](#11-расписания-schedules)
 12. [Воркеры](#12-воркеры-workers)
-13. [Пользователи](#13-пользователи-users)
+13. [Пользователи](#13-пользователи-users--только-admin)
 14. [Справочник URL-параметров](#14-справочник-url-параметров)
 15. [Модели состояний](#15-модели-состояний)
 16. [REST API для автоматизации](#16-rest-api-для-автоматизации)
@@ -40,7 +40,7 @@ MediaFarm — управляющая «медиа-ферма»: она набл�
 ### 1.1 Вход по логину/паролю
 
 1. Откройте `http://localhost:8080` (или ваш `MF_UI_BASE_URL`).
-2. При первой встрече попадёте на `/login` (страницы требуют роль — см. §2).
+2. При первой встрече попадёте на `/login` (страницы требуют роль — см. раздел 2).
 3. Введите логин и пароль → «Войти». Браузер получит signed-cookie сессии (HttpOnly, SameSite=Lax)
    со сроком **24 часа** (`MF_UI_SESSION_TTL_S`).
 
@@ -96,8 +96,9 @@ guard'ы роутов (`require_perm`), и отрисовка (`can()` в шаб
   Расписания · Воркеры · (админам) Пользователи. Активный раздел подсвечен.
 * **Плитки-счётчики и чипы-фильтры** — почти все кликабельны и ведут на отфильтрованный список
   (например `queued` → `/jobs?state=queued`).
-* **Чипы-переключатели** (segmented control) на `/workers`, `/assets` — это обычные ссылки
-  с сохранением остальных параметров фильтра.
+* **Чипы-переключатели** (segmented control) — только на `/workers`: обычные ссылки
+  с сохранением остальных параметров фильтра. На `/jobs` и `/assets` фильтр состояния —
+  выпадающий `<select>` с автоподачей формы.
 * **Дровер** (выезжающая справа панель деталей): клик по строке задачи/ошибки. Закрыть — `Esc`,
   крестик или клик вне панели.
 * **Живое обновление**: списки задач обновляются через WebSocket `/ws/jobs` без перезагрузки;
@@ -145,32 +146,33 @@ guard'ы роутов (`require_perm`), и отрисовка (`can()` в шаб
 
 ### 5.1 Фильтры и живой список
 
-* Чипы состояний (`все / queued / running / succeeded / failed / cancelled / retry_scheduled`)
-  — это параметр `?state=`. Тот же фильтр «пробрасывается» в WebSocket:
+* Фильтр состояния — `<select>` с автоподачей, параметр `?state=`
+  (`queued / running / succeeded / failed / cancelled`; `retry_scheduled` зарезервирован и не встречается). Тот же фильтр «пробрасывается» в WebSocket:
   при `?state=running` живые обновления приходят только по running-задачам.
 * **Клик по строке** → дровер деталей (быстрый просмотр).
   **Клик по ID** → полная страница `/jobs/{id}` (шаги, логи, события, артефакты).
 * Строки обновляются in-place (htmx swap + WS): состояние, прогресс `%`, текущий шаг, воркер.
 
-### 5.2 Создание задачи (форма «Новая задача»)
+### 5.2 Создание задачи (форма «Поставить задачу»)
 
-Требуются: **источник** (ровно один из трёх) + **пресет** (id или имя) + **тип** (`kind`).
+Поля веб-формы: `kind`, `url`, `input_uri`, `preset_name`, `priority`. Источник — url **или**
+input_uri; `asset_id` и остальные fields — через API и кнопку «→» на `/assets`.
 
 | Поле | Значения | Пример |
 |---|---|---|
 | `kind` | `transcode`, `capture`, `fetch`, `probe` | `transcode` |
-| Источник: `asset_id` | uuid ассета из реестра | чекбокс «запустить» на `/assets` |
+| Источник: `asset_id` | только API `POST /api/v1/jobs` / кнопка «→» на `/assets` | — |
 | Источник: `url` | http(s)-адрес (веб-стрим/файл) | `https://example.com/live.m3u8` |
 | Источник: `input_uri` | URI хранилища | `smb://fs01/film.mkv`, `s3://bucket/a.mp4`, `file:///data/in/a.mkv` |
 | Пресет | `preset_id` **или** `preset_name` | `h264_1080p` |
 | `priority` | 0…1000, по умолчанию 100 | 500 — важнее остальных |
-| `params` | JSON-дополнения | `{"bitrate_kbps": 6000}` |
-| `max_attempts` | повторы при падении, default 3 | 5 |
-| `run_after` | ISO-время отложенного старта | `2026-12-14T02:00:00+00:00` |
+| `params` / `max_attempts` / `run_after` | только через API (см. [API.md](API.md)) | `{"bitrate_kbps": 6000}` / `5` / ISO-время |
 
-Валидация: нужен ровно один источник и пресет — иначе flash-ошибка.
-**Дедупликация**: если на тот же вход уже есть активная задача — новая не создаётся
-(в ответе: «уже в очереди: N»).
+Валидация: хотя бы один источник (`url`/`input_uri`/`asset_id`) и пресет (`preset_id` или `preset_name`) —
+иначе flash-ошибка; несколько источников одновременно не запрещены, приоритет `url > input_uri > asset`.
+**Дедупликация** по `idempotency_key` (вход + имя/версия пресета + output) — сравнивается с **любыми**
+задачами, включая завершённые; повтор не создаётся. В одиночной форме — flash «Такая задача уже есть»,
+в массовой панели — «уже в очереди: N» (это не ошибка).
 
 Примеры рук@→UI:
 
@@ -217,9 +219,10 @@ guard'ы роутов (`require_perm`), и отрисовка (`can()` в шаб
 
 Механика курсора: страница получает строки `id > after` (или `id < before` — прокрутка назад),
 размер пачки `MF_UI_LOG_PAGE_SIZE` (500), потолок `MF_UI_LOG_MAX_PAGE` (5000),
-максимум строк на задачу `MF_UI_LOG_MAX_LINES_PER_JOB` (200 000), обрезка гигантских строк 8 КБ.
+максимум строк на задачу `MF_LOG_MAX_LINES_PER_JOB` (200 000), обрезка строк `MF_LOG_LINE_MAX_CHARS` (8000).
 
-**Скачивание полного сырого лога**: кнопка «Скачать лог» → `/jobs/{id}/logs/raw?download=1`.
+**Скачивание полного сырого лога**: кнопка «Скачать лог» → `/jobs/{id}/logs/raw?download=1`
+(потоковая выгрузка всего лога батчами — без потолка на запрос).
 Пока задача живая — файл пишется воркером и в хранилище тоже (`log_uri` у шага, см. API).
 
 ---
@@ -245,13 +248,14 @@ guard'ы роутов (`require_perm`), и отрисовка (`can()` в шаб
 
 ### 7.2 Массовые операции (панель выделения)
 
-1. Чекбокс в шапке = «выделить все отфильтрованные» (не более 200 из выборки; разовый лимит операции 1000).
+1. Чекбокс в шапке = «выделить все отфильтрованные» (не более 200 из выборки; лимиты операций: создание задач — 1000 id, удаление — 2000 id).
 2. Кнопки панели активны только при непустом выделении:
-   * **«Создать задачи»** — форма пресета (выбор из включённых) + `kind` + `priority`;
-     для каждого выбранного ассета ставится задача (дедуп: «уже в очереди: N» не считается ошибкой).
+   * **«→ В задачи»** — форма пресета (выбор из включённых) + `kind` + `priority`;
+     для каждого выбранного ассета ставится задача (дедуп: пропускается, «уже в очереди: N» — не ошибка).
    * **«Только probe»** — быстрая постановка probe-пресета.
-   * **«Удалить записи»** — с подтверждением; удаляет записи реестра (см. выше про файлы).
-3. Одиночная строка: кнопка «Запустить» ставит задачу этому ассету; ссылка на URI.
+   * **«Удалить выбранные»** — с подтверждением; удаляет только записи реестра (файлы не трогаются);
+     лимит 2000 id — при большем выборе «Слишком большой выбор (макс. 2000 за раз)».
+3. Одиночная строка: кнопка «→» в колонке «В задачу» ставит задачу этому ассету; ссылка на URI.
 
 ---
 
@@ -274,7 +278,8 @@ guard'ы роутов (`require_perm`), и отрисовка (`can()` в шаб
 
 ### 8.2 Кнопки строки
 
-* **Тест** — проверка доступности: подключается, листит каталог, пытается read-only probe.
+* **Тест** — проверка доступности: подключается, листит каталог; если хранилище не `read_only`,
+  дополнительно пишет и тут же удаляет probe-файл `.mf-probe-<hex>` (проверка записи).
   Результат — зелёная/красная панель с временем, ошибкой и **подсказкой**
   (например «проверьте secret_ref» / «домен не в allowlist»).
 * **✎ правка** — инлайн-форма (htmx) с сохранением: те же поля, что при создании.
@@ -289,18 +294,20 @@ guard'ы роутов (`require_perm`), и отрисовка (`can()` в шаб
 
 ## 9. Папки наблюдения (`/folders`)
 
-Правила для watcher'а: откуда и как забирать ассеты.
+Правила для watcher'а: откуда и как забирать ассеты. Полное внутреннее устройство —
+стабилизация/маркеры, парсеры, защита от повторов, архивация, лимиты, ловушки — в
+**[docs/Folders.md](Folders.md)**; здесь — работа в UI.
 
 | Поле | Пример | Комментарий |
 |---|---|---|
-| `storage_id` | `in_movies` | где лежит (см. §8) |
+| `storage_id` | `in_movies` | где лежит (см. раздел 8) |
 | `path` | `incoming/movies` | относительно `base_uri` |
 | `recursive` | ✅ | со сканом подкаталогов |
 | `include` / `exclude` | `["*.mkv","*.mp4"]` / `["*.part"]` | glob-списки (JSON) |
 | `poll_interval_s` | `15` | период инкрементального скана (inotify ускоряет) |
 | `stability_s` | `60` | файл «дозрел», если mtime не менялся N секунд |
 | `ready_marker` | `.ready` | альтернатива стабильности: наличие маркера/файла-компаньона |
-| `parser_id`, `parser_opts` | `filename_meta`, `{"strip_junk": true}` | разбор имени в метаданные ассета |
+| `parser_id`, `parser_opts` | `m3u8`, `{}` | «переводчик» манифеста в источники: `csv`/`json`/`xml`/`m3u8`/`mpd` (+плагины); ключи `parser_opts` — [Folders.md §6](Folders.md) |
 | `preset_id` | `h264_1080p` | авто-постановка задачи при обнаружении |
 | `job_template` | `{"kind":"transcode","params":{"faststart":true}}` | дополнения к авто-задачам |
 | `archive_mode` | `none` · `mark` · `move` | что делать после обработки: ничего / пометить / перенести в `archive_path` |
@@ -323,7 +330,7 @@ guard'ы роутов (`require_perm`), и отрисовка (`can()` в шаб
 
 | Элемент | Действие |
 |---|---|
-| Форма `spec` (YAML/JSON) | создать пресет; пример ниже |
+| Форма `spec` (JSON) | создать пресет (YAML форма не принимает); пример ниже |
 | **Проверить** (`POST /presets/validate`) | валидация спека **без сохранения**: панель «OK» или список ошибок по шагам |
 | **Загрузить встроенные** (admin) (`/presets/seed`) | сиды `BUILTIN_PRESETS` (proxy_1080p_cpu, stream_capture, fetch_only и др.) |
 | ⏻ / ✕ | включить/выключить, удалить (ссылки из папок/задач → FK-ошибка) |
@@ -332,15 +339,20 @@ guard'ы роутов (`require_perm`), и отрисовка (`can()` в шаб
 Минимальный пример спека:
 
 ```yaml
+# (пример в YAML для читаемости; в форме — тот же JSON)
 name: h264_1080p
 version: 3
 steps:
   - id: acquire          # скачать/смонтировать вход
   - id: probe            # ffprobe-метаданные
   - id: transcode
-    binary: ffmpeg
-    args: ["-c:v", "libx264", "-vf", "scale=-2:1080", "-c:a", "aac", "-b:a", "192k"]
-  - id: release
+    engine: ffmpeg
+    scale: {height: 1080}
+    video: {codec: libx264, rc: cq, cq: 23}
+    audio: [{codec: aac, bitrate: 192k}]
+  - id: publish          # шага "release" не существует
+    storage: out
+    path: "{yyyy}/{mm}/{asset.stem}_1080p.mp4"
 ```
 
 > Шаг `exec` (произвольная команда) дополнительно упирается в allowlist воркера:
@@ -393,8 +405,8 @@ Cron-автостарт задач. Поля:
 | Кнопка | Эффект |
 |---|---|
 | **Drain** | состояние → `draining`: новых задач не берёт, текущие доделывает. Для планового обслуживания/обновления образа |
-| **Удалить офлайн-воркеров** (панель, admin/operator) | bulk-чистка всех `offline`-записей (пересозданные/экстренно убитые контейнеры). С подтверждением, пишет в audit |
-| ✕ (строка) | удалить конкретного воркера |
+| **Удалить офлайн-воркеров** (панель, **admin** право `worker.remove`) | bulk-чистка всех `offline`-записей (пересозданные/экстренно убитые контейнеры). С подтверждением, пишет в audit |
+| ✕ (строка) | удалить конкретного воркера (**admin**) |
 
 Смена состояния — клик по карточке на дашборде ведёт на соответствующий `?state=`.
 
@@ -414,8 +426,8 @@ Cron-автостарт задач. Поля:
 | Страница | Параметры | Пример |
 |---|---|---|
 | `/jobs` | `state` | `/jobs?state=failed` |
-| `/assets` | `state`, `q`, `d_field(discovered|mtime)`, `d_from`, `d_to` | `/assets?state=failed&q=.mkv&d_field=mtime&d_from=2026-12-01&d_to=2026-12-31` |
-| `/workers` | `state(online|draining|offline)` | `/workers?state=offline` |
+| `/assets` | `state`, `q`, `d_field(discovered\|mtime)`, `d_from`, `d_to` | `/assets?state=failed&q=.mkv&d_field=mtime&d_from=2026-12-01&d_to=2026-12-31` |
+| `/workers` | `state(online\|draining\|offline)` | `/workers?state=offline` |
 | `/login` | `next_url` (**только** относительный путь) | `/login?next_url=/jobs` |
 | flash | `msg`, `err` | после POST-редиректа |
 
@@ -433,9 +445,8 @@ stateDiagram-v2
     [*] --> queued
     queued --> running: воркер взял задачу
     running --> succeeded
-    running --> retry_scheduled: сбой, попытки ещё есть<br/>(пауза-backoff)
+    running --> queued: сбой, попытки ещё есть<br/>(run_after=backoff)
     running --> failed: попытки исчерпаны / фатальная ошибка
-    retry_scheduled --> queued
     queued --> cancelled: Отменить
     running --> cancelled: Отменить (аккуратная остановка)
     failed --> queued: Повторить (operator)
@@ -449,12 +460,13 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> new: watcher увидел файл
     new --> planned: задача в очереди
-    planned --> processing: воркер взял
-    processing --> done
-    processing --> failed
-    new --> broken: файл битый / недоступен
-    new --> skipped: правила папки
+    planned --> done: задача succeeded
+    planned --> failed: задача failed
+    new --> skipped: роль manifest / правила папки
 ```
+
+> Статусы `processing` и `broken` зарезервированы CHECK-констрейнтом `ck_asset_state`,
+> но код их не выставляет.
 
 **Воркер**: `online / draining / offline` (offline — heartbeat молчит дольше порога).
 
@@ -494,7 +506,7 @@ curl -sb jar -H "X-CSRF-Token: $TOK" -H 'Content-Type: application/json' \
 
 > **Встроенные пресеты** (кнопка «Загрузить встроенные» на `/presets`, admin):
 > `proxy_1080p_cpu`, `proxy_1080p_nvenc`, `av1_l40`, `imx50_pal_ffmbc`, `loudnorm_archive`,
-> `stream_capture`, `fetch_only`, `web_fetch_only` — их имена и используются в примерах.
+> `stream_capture`, `fetch_only` — их имена и используются в примерах.
 
 ### 16.2 Основные конечные точки
 
@@ -503,11 +515,11 @@ curl -sb jar -H "X-CSRF-Token: $TOK" -H 'Content-Type: application/json' \
 | `GET /api/v1/stats` | viewer | сводка очереди/воркеров/счётчиков |
 | `GET /api/v1/jobs?state=&limit=&offset=` | viewer | список задач |
 | `GET /api/v1/jobs/{id}` | viewer | задача + шаги + события + артефакты |
-| `POST /api/v1/jobs` | operator | создать задачу (payload §16.1) |
+| `POST /api/v1/jobs` | operator | создать задачу (payload — раздел 16.1) |
 | `POST /api/v1/jobs/{id}/cancel`, `/retry` | operator | отмена/повтор |
 | `PATCH /api/v1/jobs/{id}` | operator | `{"priority": 0..1000}` |
 | `GET /api/v1/jobs/{id}/logs?tail=1&step=&tool=&stream=&q=&limit=` | viewer | пачки строк лога (курсор `after`/`before`) |
-| `GET /api/v1/jobs/{id}/logs/raw?download=1` | viewer | весь лог текстом (≤ `MF_UI_LOG_MAX_PAGE` за запрос) |
+| `GET /api/v1/jobs/{id}/logs/raw?download=1` | viewer | весь лог — потоковая выдача батчами, без потолка на запрос |
 | `GET /api/v1/jobs/{id}/steps/{name}/log` | viewer | лог шага из хранилища (`log_uri`, до 5 МБ) |
 | `GET/POST /api/v1/storages`, `PATCH/DELETE /api/v1/storages/{id}` | viewer/op/admin | хранилища |
 | `POST /api/v1/storages/{id}/test` | operator | проверка доступа |
@@ -530,7 +542,7 @@ curl -sb jar -H "X-CSRF-Token: $TOK" -H 'Content-Type: application/json' \
 1. **Хранилища → Новая**: `name=in_movies`, `kind=smb`, `base_uri=smb://fs01/media/movies`,
    `read_only=true`, `secret_ref=env:in_smb` (в `docker/.env`: `SMB_USER`, `SMB_PASSWORD`).
 2. **Тест** → зелёная панель («найдено N объектов»).
-3. **Пресеты → Загрузить встроенные** (admin) → `proxy_1080p_cpu` (или создать свой, §10).
+3. **Пресеты → Загрузить встроенные** (admin) → `proxy_1080p_cpu` (или создать свой, раздел 10).
 4. **Папки → Новая**: storage=`in_movies`, `path=`, `recursive=✅`, `include=["*.mkv","*.mp4"]`,
    `exclude=["*.part"]`, `stability_s=300`, `preset_id=proxy_1080p_cpu`, `archive_mode=move`,
    `archive_path=processed/`.
@@ -548,7 +560,7 @@ curl -sb jar -H "X-CSRF-Token: $TOK" -H 'Content-Type: application/json' \
 ### 17.3 Захват и обработка веб-стрима (ручная задача)
 
 `/jobs` → форма: kind `capture`, `url=https://example/live.m3u8`, пресет `stream_capture`
-(шаги acquire→exec yt-dlp→probe→release), max_attempts `1` → создать → со страницы задачи
+(шаги: `acquire` с engine=ytdlp → `probe` → `verify` → `publish`), max_attempts `1` → создать → со страницы задачи
 смотреть живые логи шага `acquire` (фильтр `stream=stderr`, поиск `error`).
 
 ### 17.4 Разбор упавшей задачи
@@ -604,18 +616,18 @@ job_template:
 |---|---|---|
 | TTL сессии | 24 ч | `MF_UI_SESSION_TTL_S` |
 | Список ассетов | 200 последних | (fixed) |
-| Массовая операция | ≤ 1000 id | (fixed) |
+| Массовые операции | ≤ 1000 id (задачи) / ≤ 2000 id (удаление) | (fixed) |
 | Приоритет задачи | 0…1000 (default 100) | — |
 | `max_attempts` | default 3 | — |
 | Лог: пачка / потолок запроса | 500 / 5000 строк | `MF_UI_LOG_PAGE_SIZE`, `MF_UI_LOG_MAX_PAGE` |
-| Лог: потолок на задачу / длина строки | 200 000 / 8 КБ | `MF_UI_LOG_MAX_LINES_PER_JOB`, `MF_UI_LOG_LINE_MAX_CHARS` |
+| Лог: потолок на задачу / длина строки | 200 000 / 8 КБ | `MF_LOG_MAX_LINES_PER_JOB`, `MF_LOG_LINE_MAX_CHARS` |
 | Лог шага из хранилища | до 5 МБ | (fixed) |
 | WS-клиенты (очередь / логи) | 200 / 100 | `MF_UI_WS_MAX_CLIENTS`, `MF_UI_LOG_WS_CLIENTS` |
 | Обновление дашборда / scheduler tick / reaper | 5 с / 15 с / 10 с | `MF_UI_SCHEDULE_SYNC_S`, `MF_UI_REAPER_INTERVAL_S` |
 | Пароль пользователя | ≥ 12 симв. | (fixed, argon2) |
 | Allowlist бинарей шага `exec` | пусто = всё | `MF_EXEC_BIN_ALLOWLIST` |
 | Egress-домены | пусто = все | `MF_EGRESS_ALLOW_DOMAINS` |
-| CSRF, internal-токен, secret-ключ | обязательны/подписаны | см. §16 и `docker/.env` |
+| CSRF, internal-токен, secret-ключ | обязательны/подписаны | см. раздел 16 и `docker/.env` |
 
 ---
 

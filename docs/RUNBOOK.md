@@ -14,7 +14,7 @@
 | БД | контейнер `mediafarm-postgres-1`, user/db `mf` |
 | S3 | MinIO `mediafarm-minio-1` (`mfadmin` из `.env`), консоль 9001 |
 | данные | volume `pgdata`, `minio`, каталоги `docker/data/{in,out,tmp}` |
-| логи контейнеров | `docker compose logs -f [--tail=200] [ui|watcher|worker-cpu]` |
+| логи контейнеров | `docker compose logs -f [--tail=200] [ui\|watcher\|worker-cpu]` |
 
 ## 1. Деплой / обновление
 
@@ -25,9 +25,9 @@ git pull
 uv lock
 # 2. vendor htmx/alpine (обычно не нужно)
 bash scripts/vendor_assets.sh
-# 3. образы — полный цикл app-base→media-base→сервисы:
+# 3. образы: app-base + сервисы (слои media-base готовятся заранее — их build в скрипте закомментирован):
 TAG=dev bash scripts/build_images.sh
-#    или частями (быстрее) — см. §1.1
+#    или частями (быстрее) — см. раздел 1.1
 # 4. поднятие (пересоздаст изменённые сервисы):
 docker compose -f docker/docker-compose.yml up -d
 # 5. проверка:
@@ -75,7 +75,7 @@ docker exec mediafarm-postgres-1 psql -U mf -d mf -tAc "select version_num from 
 ```
 
 При откате версии приложения — даунгрейдить схему нельзя «автоматом»: проверь
-`alembic history`, при необходимости `alembic downgrade -1` из образа миграций.
+`alembic history`. ⚠ Цепочка свёрнута к единственной ревизии `0001`: `alembic downgrade -1` удалит ВСЮ схему (downgrade = DROP всех таблиц) — для отката используйте старый образ приложения, совместимый с `0001`, а не downgrade.
 
 ## 3. Секреты и конфигурация
 
@@ -92,8 +92,8 @@ docker compose -f docker/docker-compose.yml up -d        # пересоздас�
 ```bash
 cd docker && cp .env .env.bak
 # 1) подпись сессий + internal-токен (смена ключа = разлогин всех сессий!)
-{ echo "MF_UI_SECRET_KEY=$(openssl rand -urlsafe 48)"; \
-  echo "MF_UI_INTERNAL_TOKEN=$(openssl rand -urlsafe 24)"; } > .env.new \
+{ echo "MF_UI_SECRET_KEY=$(openssl rand -base64 48 | tr '+/' '-_')"; \
+  echo "MF_UI_INTERNAL_TOKEN=$(openssl rand -base64 24 | tr '+/' '-_')"; } > .env.new \
   && grep -v '^MF_UI_SECRET_KEY=\|^MF_UI_INTERNAL_TOKEN=' .env >> .env.new && mv .env.new .env
 docker compose -f docker/docker-compose.yml up -d --force-recreate
 docker compose ... ps   # worker'ы должны вернуть online в течение heartbeat_s (5 с)
@@ -107,7 +107,7 @@ docker compose ... ps   # worker'ы должны вернуть online в теч
 
 ## 4. Пользователи и доступ
 
-- Роли и что кому можно — [Security.md](Security.md) §1.
+- Роли и что кому можно — [Security.md](Security.md) раздел 1.
 - Смена пароля admin — через UI `/users`: создайте временного админа → войдите им → удалите/
   переименуйте старого. (Формы «сменить пароль» в UI нет — хэш аргон2 ставится только при создании.)
 - **Пароль потерян** (есть доступ к хосту/контейнеру):
@@ -142,7 +142,7 @@ docker exec mediafarm-postgres-1 psql -U mf -d mf -c \
 
 # массовый retry failed после починки причины: UI ← страница failed → «Повторить» (per-job),
 # либо SQL (аккуратно, идемпотентно по attempts):
-"UPDATE job SET state='queued', priority=200, updated_at=now() WHERE state='failed' AND error->>'class'='user'"
+"UPDATE job SET state='queued', priority=200, updated_at=now() WHERE state='failed' AND error->>'class' IN ('config_invalid','source_invalid')"
 ```
 
 ## 6. Воркеры
@@ -192,19 +192,19 @@ mc mirror --overwrite local/minio ./backup/minio-$(date +%F)     # или volume
 
 | Симптом | Первые шаги |
 |---|---|
-| UI 502/500 после обновления | `docker logs mediafarm-ui-1` — тексты валидаторов секретов; применить §3.1 |
+| UI 502/500 после обновления | `docker logs mediafarm-ui-1` — тексты валидаторов секретов; применить раздел 3.1 |
 | «unhealthy» worker-cpu в `ps`, но всё работает | ложный cold-start healthcheck под QEMU на Mac — таймаут в compose (25 с) уже задан; пересоздать: `up -d --force-recreate worker-cpu`; проверить `docker inspect -f '{{.Config.Healthcheck.Timeout}}' mediafarm-worker-cpu-1` |
 | задачи горят `queued` вечно | воркеры offline? (heartbeat_s=5, reaper вернёт lease); свободны слоты; scratch min free; `docker logs mediafarm-worker-cpu-1` |
-| много `failed` после правки пресета | страница задачи → error.class/code → логи шага; retry после фикса (§5) |
-| ассеты «пропадают»/не создаются | §7 чек-лист папок; unique uri (повторный скан — не дубль, а «уже есть») |
+| много `failed` после правки пресета | страница задачи → error.class/code → логи шага; retry после фикса (раздел 5) |
+| ассеты «пропадают»/не создаются | раздел 7, чек-лист папок; unique uri (повторный скан — не дубль, а «уже есть») |
 | UI тормозит список /assets | фильтры (`state`, `q`, даты) + лимит 200; bulk-выборки через фильтры |
-| API отдаёт 403 CSRF | заголовок `X-CSRF-Token` из `<body hx-headers>` актуальной страницы (§API.md 1) |
+| API отдаёт 403 CSRF | заголовок `X-CSRF-Token` из `<body hx-headers>` актуальной страницы (API.md, раздел 1) |
 | worker'ы 401 на /internal | токен в `.env` ≠ в контейнерах worker'ов: `up -d --force-recreate` |
 | БД «не пускает» после рестарта | `docker logs mediafarm-postgres-1`; volume `pgdata` на месте; не поднимай два стека на одном порту 5432 |
 
 ## 10. Известные тестовые грабли (dev)
 
-- `pytest tests/unit` — текущий baseline: **7 failures / 122 passed** (предсуществующие:
+- `pytest tests/unit` — текущий baseline: **7 failures / 129 passed** (предсуществующие:
   `test_hwaccel::test_parsers`, `test_media_args::{test_fit_modes,test_golden_cuda_command}`,
   `test_presets::{test_ffmbc_builtin_has_no_gpu,test_overrides_merge_deep}`,
   `test_storage_local::{test_list_stat_recursive,test_download_resume}`) — не считаются регрессом,

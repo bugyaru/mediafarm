@@ -27,7 +27,7 @@
 
 | Поле | Тип | По умолчанию | Описание |
 | :--- | :--- | :--- | :--- |
-| `id` | `string` | **Обязательно** | Идентификатор шага. Допустимые значения: `acquire`, `probe`, `transcode`, `thumbnail`, `verify`, `publish`, `notify`. |
+| `id` | `string` | **Обязательно** | Идентификатор шага. Допустимые значения: `acquire`, `probe`, `transcode`, `thumbnail`, `verify`, `publish`, `notify`, `exec` (для шага `exec` разрешена форма `exec:<имя>` c суффиксом `[a-z0-9][a-z0-9_-]{0,31}`). |
 | `engine` | `string` | `null` | Движок обработки: `ffmpeg`, `ffmbc`, `ytdlp`, `python`. |
 | `hwaccel` | `string` | `"auto"` | Аппаратное ускорение: `"auto"`, `"cuda"`, `"cpu"`. |
 | `fallback_to_cpu`| `boolean` | `true` | Если `true`, при сбое GPU-кодирования задача автоматически перезапустится на CPU. |
@@ -109,7 +109,10 @@
 
 Система отклонит сохранение пресета, если нарушены следующие правила:
 1. **Уникальность шагов:** Все `id` в массиве `steps` должны быть уникальны.
-2. **Допустимые ID:** `id` должен быть строго одним из: `acquire`, `probe`, `transcode`, `thumbnail`, `verify`, `publish`, `notify`.
+2. **Допустимые ID:** `id` должен быть одним из: `acquire`, `probe`, `transcode`, `thumbnail`, `verify`, `publish`, `notify`, `exec` (суффикс `:<имя>` разрешён только у `exec`).
+2a. **Непустой список:** `steps` обязан содержать хотя бы один шаг.
+2b. **Порядок publish:** шаг `publish` допустим только при наличии выше по списку `acquire`, `transcode` или `exec`.
+2c. **Cmd у exec:** шаг `exec` обязан содержать непустой `cmd`.
 3. **Обязательный видео-блок:** Если присутствует шаг `transcode`, в нем **обязательно** должен быть объект `video`.
 4. **Обязательная публикация:** Если присутствует шаг `publish`, в нем **обязательно** должны быть заполнены поля `storage` и `path`.
 5. **Логика GPU:** Если в пресете используются только движки, не поддерживающие CUDA (например, `ffmbc` или `ytdlp`), система автоматически установит `requires_gpu: false` и удалит `gpu` из `selector`, даже если вы указали их вручную.
@@ -192,7 +195,7 @@
 ### Пример 2: Broadcast-формат IMX50 через FFmbc (только CPU)
 ```json
 {
-  "name": "imx50_pal_ffmbc",
+  "name": "imx50_pal_ffmbc",  # NB: в коде BUILTIN_PRESETS у этого пресета есть ещё "selector": {"gpu": "nvidia"} при requires_gpu=false
   "version": 1,
   "requires_gpu": false,
   "cpu_cost": 2,

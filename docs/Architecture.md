@@ -8,7 +8,7 @@ flowchart LR
     AUTO["Автоматизация"] -->|"REST /api/v1"| UI
 
     UI["UI (FastAPI)<br/>control plane:<br/>leader · reaper ·<br/>schedules · retention"]
-    UI <-->|"LISTEN / NOTIFY"| PG[("PostgreSQL 16<br/>13 таблиц —<br/>единственное состояние")]
+    UI <-->|"LISTEN / NOTIFY"| PG[("PostgreSQL 16<br/>14 таблиц —<br/>единственное состояние")]
 
     WATCH["Watcher<br/>inotify + poll<br/>стабильность · archive"]
     WATCH -->|"ассеты · авто-задачи"| PG
@@ -43,12 +43,12 @@ flowchart LR
 | Модуль | Ответственность |
 |---|---|
 | `config.py` | все настройки `MF_*` (pydantic-settings) + стартовые валидаторы секретов |
-| `models.py` | 13 SQLAlchemy-таблиц (см. §3) |
-| `queue.py` | очередь задач: claim / heartbeat / release / re-enqueue / stats |
+| `models.py` | 13 SQLAlchemy-таблиц (см. раздел 3) |
+| `queue.py` | очередь задач: claim / heartbeat / complete / retry / reap / enqueue / cancel / stats |
 | `storage/` | бэкенды `local · nfs · smb · s3 · ftp`, `StorageRegistry`, шаблонизатор путей, защита от траверсала → [Storages.md](Storages.md) |
-| `media/` | `presets.py` (валидация спеков, BUILTIN_PRESETS, overrides), `specs` (video/audio/scale), `probe.py`, `args` (построение команд), `hwaccel` |
+| `media/` | `presets.py` (валидация спеков, BUILTIN_PRESETS, overrides), `probe.py`, (Video/Audio/ScaleSpec — в `mf_core/schemas.py`), `args` (построение команд), `hwaccel` |
 | `secrets.py` | SecretResolver: `env:`/`file:` ссылки на креды хранилищ |
-| `parsers.py` | извлечение метаданных из имени файла (`parser_id`/`parser_opts` папки) |
+| `parsers/` | пакет переводчиков манифестов `csv`/`json`/`xml`/`m3u8`/`mpd` (+entry-points `mediafarm.parsers`); выбор в папке через `parser_id`/`parser_opts` |
 | `errors.py` | классификация сбоев (`classify` → `error.class`: user/infra/timeout…), `exp_backoff` |
 | `telemetry.py` | structlog (json/console), Prometheus-метрики |
 
@@ -83,7 +83,7 @@ flowchart LR
 - **Зрелость файла**: `stability_s` (mtime не менялся N с) **или** `ready_marker` (например
   `.ready`); TTL наблюдений `watcher_stability_ttl_s`; лимиты `max_entries`/`max_backlog`.
 - include/exclude glob'ы → `parsers` (имя → метаданные) → запись `asset`
-  (state `new`; дубль по uri игнорируется) → при `preset_id` — `enqueue` по шаблону папки.
+  (state `new`; дубли отклоняются по `identity_key` = hash(storage_id, uri, fingerprint)) → при `preset_id` — `enqueue` по шаблону папки.
 - **Archiver**: после обработки — `none` / `mark` (метка) / `move` (перенос в `archive_path`),
   проход каждые `MF_WATCHER_ARCHIVE_INTERVAL_S`.
 - Метрики Prometheus :9101; лог-структура json.
@@ -95,7 +95,7 @@ flowchart LR
 
 - **Цикл**: свободен слот (CPU/GPU-семафоры `MF_CPU_SLOTS`/`MF_GPU_SLOTS`; для CUDA дополнительно
   лимит NVENC-сессий `MF_NVENC_SESSION_LIMIT` и свободная память `MF_GPU_MIN_FREE_MEM_MB`) →
-  `claim` (SKIP LOCKED, `gpu_free`, lease `MF_LEASE_S=60`) → pipeline → `release/heartbeat`;
+  `claim` (SKIP LOCKED, `gpu_free`, lease `MF_LEASE_S=60`) → pipeline → `heartbeat`/`complete`/`retry`;
   `idle_poll_s` — пауза пустого цикла; при стопе — graceful cancel и `on_sigterm=drain`
   (доделка текущих, `drain_timeout_s≈1700`).
 - **Pipeline** (`pipeline.py` + `steps.py`, реестр шагов): `acquire` (вход в scratch, resume),
@@ -119,19 +119,20 @@ flowchart LR
   `secret_ref` локально через тот же SecretResolver из тех же env-переменных (compose даёт всем один
   `x-env`), internal API секреты не отдаёт никогда (см. Security.md).
 
-## 3. Модель данных (PostgreSQL, 13 таблиц)
+## 3. Модель данных (PostgreSQL, 14 таблиц)
 
 | Таблица | Содержимое (ключевые поля) |
 |---|---|
 | `storage` | имя, kind (local/nfs/smb/s3/ftp), `base_uri`, `mount_path`, `options` json, `secret_ref`, `read_only`, `enabled` |
+| `preset` | `name` (ун. с version), `version`, `spec` json, enabled; на него ссылаются job/watch_folder |
 | `watch_folder` | storage_id, `path`, recursive, include/exclude, poll/stability, ready_marker, parser, `preset_id`, `job_template`, `archive_mode/path`, concurrency_key/max, enabled, `scan_requested_at` |
-| `asset` | `uri` (ун.), watch_folder_id, kind, size, mtime, `state`: new→planned→processing→done / failed / broken / skipped, meta json, discovered_at |
-| `job` | kind (transcode/capture/fetch/probe), `state` (queued/running/succeeded/failed/cancelled/retry_scheduled), priority 0–1000, asset_id/url/input_uri, `preset_id+version`, snapshot `spec` json, params, attempts/max_attempts, `run_after`, `lease_expires_at`, worker_id, progress json, error json `{class,code,message,retryable}`, timestamps |
-| `job_step` | job_id, idx, id(name), status, started/finished, log_uri (в хранилище), out json (аргументы/результат шага) |
+| `asset` | `identity_key` (ун.) = hash(storage_id, uri, fingerprint); `uri` — обычный индекс; watch_folder_id, kind, size, mtime, `state`: new→planned→processing→done / failed / broken / skipped, meta json, discovered_at |
+| `job` | kind (transcode/capture/fetch/probe), `state` (queued/running/succeeded/failed/cancelled; `retry_scheduled` — резерв CHECK-констрейнта, код его не выставляет), priority 0–1000, asset_id/url/input_uri, `preset_id+version`, snapshot `spec` json, params, attempts/max_attempts, `run_after`, `lease_expires_at`, worker_id, progress json, error json `{class,code,message,retryable}`, timestamps |
+| `job_step` | job_id, idx, id(name), status, started/finished, log_uri (в хранилище), cmdline/metrics/error |
 | `job_event` | job_id, ts, type, level, message, data json — аудиторная лента задачи |
 | `job_log` | job_id, step, tool, stream(stdout/stderr), ts, line — построчный вывод инструментов (retention `MF_LOG_RETENTION_DAYS`) |
 | `artifact` | job_id, storage_id, uri, role (output/thumbnail/…), size, checksum, probe json |
-| `worker` | id(hostname), kind, version, host, state (online/draining/offline), cpu/gpu slots+used, `last_seen` heartbeat, meta (caps) |
+| `worker` | id(hostname), kind, version, host, state (online/draining/offline), cpu/gpu slots+used, `heartbeat_at`, `labels`, `capabilities` |
 | `schedule` | name, cron, timezone, enabled, `job_template` json, misfire_grace_s |
 | `app_user` | username (ун.), role (viewer/operator/admin), `password_hash` (argon2; NULL = OIDC-only), external_id (OIDC sub), is_active, last_login_at |
 | `audit_log` | ts, actor, action (`login`, `job_create`, `storage_delete`,…), target_type/id, data json, ip |
@@ -145,16 +146,17 @@ stateDiagram-v2
     queued --> running: claim (SKIP LOCKED, lease=60s)
     running --> succeeded: publish ok
     running --> failed: attempts ≥ max
-    running --> retry_scheduled: сбой infra/timeout,<br/>остались попытки
-    running --> failed: сбой user/non-retryable
-    retry_scheduled --> queued: reaper · пауза<br/>exp_backoff
-    running --> retry_scheduled: lease истёк (reaper,<br/>code=lease_expired)
+    running --> queued: retryable-сбой/lease,<br/>attempts<max · run_after=backoff
+    running --> failed: non-retryable /<br/>попытки исчерпаны
     queued --> cancelled: cancel
     running --> cancelled: cancel_requested<br/>(graceful stop)
     failed --> queued: retry (operator)
     cancelled --> queued: retry (operator)
     succeeded --> [*]
 ```
+
+> Примечание: `retry_scheduled` разрешён CHECK-констрейнтом `ck_job_state`, но код
+> никогда его не выставляет — повторная постановка идёт сразу в `queued` с `run_after`.
 
 ## 4. Ключевые сценарии (секвенции)
 
@@ -204,7 +206,7 @@ sequenceDiagram
     participant K2 as Другой worker
     K--xK: heartbeat прекращён
     R->>DB: SELECT running WHERE lease_expires_at < now()
-    R->>DB: attempts+1 · error={class:infra, code:lease_expired}
+    R->>DB: state=queued/failed · run_after=LEAST(300,15·attempts) ·<br/>error={class:infra, code:lease_expired}<br/>(attempts+1 было ещё в claim)
     alt остались попытки
         R->>DB: state=queued · run_after=now+backoff
         K2->>DB: claim → pipeline сначала
@@ -214,8 +216,9 @@ sequenceDiagram
 ```
 
 lease перестаёт продлеваться → reaper (каждые 10 с) находит `running` с `lease_expires_at<now()` →
-`attempts+1`; если `< max_attempts` — задача снова `queued` с `error={class:infra, code:lease_expired}`
-и `run_after`-паузой (экспоненциальный backoff), иначе `failed`. Офлайн-воркер чистится кнопкой UI
+(attempts+1 произошёл в `claim`, reap счётчик не трогает): если `attempts < max_attempts` — задача снова
+`queued` с `error={class:infra, code:lease_expired}` и **линейной** паузой `run_after = LEAST(300, 15·attempts)` с,
+иначе `failed`. Экспоненциальный backoff (base 15 с, cap 600 с) применяет только retry самого воркера (`q.retry`). Офлайн-воркер чистится кнопкой UI
 или reaper-логикой heartbeat.
 
 ### 4.3 «Оператор кликнул строку в /jobs»

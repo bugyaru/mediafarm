@@ -1,7 +1,7 @@
 # Развёртывание локальным Docker-стеком
 
 Целевая платформа разработки — macOS/Apple Silicon: **все образы собираются и запускаются под
-`linux/amd64` (QEMU-эмуляция)**. Это влияет на время сборки/старта и таймауты (см. §6).
+`linux/amd64` (QEMU-эмуляция)**. Это влияет на время сборки/старта и таймауты (см. раздел 6).
 
 ## 1. Предварительные требования
 
@@ -16,18 +16,20 @@
 Compose подставляет секреты из `docker/.env` (проектный env compose; в git не попадает,
 `chmod 600`). **Без этих переменных стек не поднимется** — compose использует строгую
 интерполяцию `${VAR:?...}`, а настройки UI дополнительно отвергают placeholder-значения
-(см. [Configuration.md](Configuration.md#стартовые-валидаторы-секретов)).
+(см. раздел «Стартовые валидаторы» в [Configuration.md](Configuration.md)).
 
 ```bash
-cd docker && cat > .env <<'ENV'
-MF_UI_SECRET_KEY=*** openssl rand -urlsafe 48)
-MF_UI_BOOTSTRAP_PASSWORD=*** openssl rand -base64 18 | tr -d '=+/')
-MF_UI_INTERNAL_TOKEN=*** openssl rand -urlsafe 24)
+cd docker && cat > .env <<EOF
+MF_UI_SECRET_KEY=$(openssl rand -base64 48 | tr '+/' '-_')
+MF_UI_BOOTSTRAP_PASSWORD=$(openssl rand -base64 18 | tr -d '=+/')
+MF_UI_INTERNAL_TOKEN=$(openssl rand -base64 24 | tr '+/' '-_')
 S3_ACCESS_KEY=mfadmin
-S3_SECRET_KEY=*** rand -base64 14)
-SMB_USER=            # если подключаете SMB-шары
-SMB_PASSWORD=
-***
+S3_SECRET_KEY=$(openssl rand -base64 14 | tr -d '=+/')
+# compose интерполирует строго (\${SMB_USER:?…}): значения обязаны быть непустыми;
+# без SMB-шар оставьте заглушки
+SMB_USER=smbguest
+SMB_PASSWORD=smb-placeholder
+EOF
 chmod 600 .env
 ```
 
@@ -182,7 +184,7 @@ docker exec mediafarm-ui-1 grep -c "уникальная-строка-правк
 4. **`uv sync` при пересборке app-base** при проблемах с сетью ретрайте: кэш смонтирован
    (`--mount=type=cache,target=/root/.cache/uv`), второй заход быстрый.
 5. **Старый образ «как будто» задеплоен**: сверяйте не время контейнера, а содержимое —
-   `docker exec mediafarm-ui-1 grep -n "…" /app/...` (proof-of-deploy, см. §5).
+   `docker exec mediafarm-ui-1 grep -n "…" /app/...` (proof-of-deploy, см. раздел 5).
 6. **Миграции не применились после правки моделей**: контейнер `migrate` разовый;
    пересоберите `mediafarm/migrations:dev` и `docker compose up -d migrate` (или `--force-recreate`).
 

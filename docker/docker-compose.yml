@@ -90,7 +90,7 @@ services:
       MF_FFMPEG_PATH: /usr/local/bin/ffmpeg
       MF_FFPROBE_PATH: /usr/local/bin/ffprobe
       MF_FFMBC_PATH: /usr/local/bin/ffmbc
-      MF_YTDL_PATH: /usr/local/bin/yt-dlp
+      MF_YTDLP_PATH: /usr/local/bin/yt-dlp
       MF_LOG_STORAGE: out
     # Образный HEALTHCHECK (timeout 5s) не успевает на QEMU-эмуляции amd64 на Apple Silicon:
     # холодный старт CPython+pydantic в healthcheck ~6.5 c. Тот же тест, щедрее таймаут.

@@ -16,7 +16,7 @@
 **Backend (Бэкенд)**
 - Асинхронный драйвер, реализующий интерфейс `Backend` из `mf_core.storage.base`
 - Знает, как выполнять файловые операции для конкретного типа хранилища
-- Реализует 6 обязательных примитивов: `stat`, `list`, `exists`, `_reader`, `_writer`, `_publish`
+- Реализует 8 обязательных примитивов: `stat`, `list`, `exists`, `delete`, `mkdirs`, `_reader`, `_writer`, `_publish`
 
 **StorageRegistry (Реестр хранилищ)**
 - Глобальный кэш в памяти сервиса (UI, Worker, Watcher)
@@ -53,7 +53,7 @@
 | `base_uri` | `TEXT` | ✅ | Корневой URI хранилища. Определяет "точку входа" для всех операций |
 | `mount_path` | `TEXT` | ❌ | Абсолютный путь в файловой системе хоста. Критически важен для `local` и `nfs` для защиты от Directory Traversal |
 | `options` | `JSONB` | ❌ | Словарь дополнительных параметров, специфичных для бэкенда (например, `endpoint_url` для S3, `port` для NFS) |
-| `secret_ref` | `VARCHAR(256)` | ❌ | Ссылка на менеджер секретов (например, `vault:secret/data/mediafarm/s3` или `k8s:my-secret`). Используется для получения учетных данных |
+| `secret_ref` | `VARCHAR(256)` | ❌ | Ссылка на менеджер секретов формата `env:<имя>` или `file:<каталог>` (другие схемы — `vault:`/`k8s:` — не поддерживаются). Используется для получения учётных данных |
 | `read_only` | `BOOLEAN` | ❌ | Если `true`, система блокирует все операции записи, удаления и перемещения. По умолчанию: `false` |
 | `enabled` | `BOOLEAN` | ❌ | Если `false`, хранилище игнорируется реестром и не может быть использовано. По умолчанию: `true` |
 | `created_at` | `TIMESTAMP` | ✅ | Время создания записи |
@@ -89,7 +89,7 @@
 
 **Ключевые особенности:**
 - **`base_uri`**: Может быть в формате `file:///path/to/dir` или просто `/path/to/dir`
-- **`mount_path`**: **Обязательно** для валидации безопасности. Должен совпадать с реальным путем в файловой системе
+- **`mount_path`**: опционален; если задан — используется как корень вместо пути из `base_uri` для валидации защиты от traversal
 - **Атомарные операции**: Использует `os.replace()` для атомарного переименования временных файлов в финальные
 - **Защита от Directory Traversal**:
     - Вычисляет канонический путь через `Path.resolve()`
@@ -155,8 +155,8 @@
 - `delete`: `client.unlink()` для файлов, `client.rmdir()` для директорий
 - `mkdirs`: Рекурсивное создание через `client.mkdir()` с проверкой существования через `client.stat()`
 
-**Fallback в реестре:**
-Если `libnfs` не установлен (`ImportError`), `StorageRegistry` автоматически заменяет `NfsBackend` на `LocalBackend`. Это приведет к ошибкам, если путь не смонтирован локально.
+**Поведение без libnfs:**
+Если `libnfs` не установлен (`ImportError` при импорте), `NfsBackend` просто **не регистрируется** в `BUILDERS`: создание/использование хранилища `kind=nfs` даст `ConfigInvalidError` «тип хранилища "nfs" не поддерживается этой сборкой (доступны: …)». Автоматической подмены на `LocalBackend` нет; если шару примонтировали на стороне ОС — заведите хранилище как `local` с этим путём.
 
 ---
 
@@ -229,7 +229,7 @@
   "options": {
     "port": 445
   },
-  "secret_ref": "vault:secret/data/infra/nas_camera",
+  "secret_ref": "env:infra_nas_camera",
   "read_only": true,
   "enabled": true
 }
@@ -373,10 +373,9 @@ async def test_storage(row: Storage, writable_probe: bool = True) -> dict[str, A
 MediaFarm **никогда** не хранит пароли или ключи доступа в открытом виде в таблице `storage`. Вместо этого используется поле `secret_ref`.
 
 **Формат `secret_ref`:**
-- `env:VAR_NAME` — переменная окружения
-- `vault:secret/data/path` — HashiCorp Vault
-- `k8s:namespace/secret-name` — Kubernetes Secrets
-- `file:/path/to/secret.json` — локальный файл
+- `env:<имя>` — семейство переменных `MF_SECRET_<ИМЯ>_*` (username, password, domain, access_key, …)
+- `file:<каталог>` — каталог с файлами-ключами (например, том Kubernetes Secret)
+- других схем (`vault:`, `k8s:`) SecretResolver **не поддерживает** — `ConfigInvalidError`
 
 **Алгоритм работы:**
 1. При инициализации бэкенда вызывается `SecretResolver().resolve(secret_ref)`
@@ -450,7 +449,7 @@ def _abs(self, path: str) -> Path:
 | `{dd}` | День (с ведущим нулем) | `18` |
 | `{asset.name}` | Полное имя исходного файла | `interview_raw.mov` |
 | `{asset.stem}` | Имя файла без расширения | `interview_raw` |
-| `{asset.ext}` | Расширение файла (с точкой) | `.mov` |
+| `(несуществующая переменная)` | Расширение файла (с точкой) | `.mov` |
 | `{ts}` | Unix-таймстамп (для избежания коллизий) | `1700312345` |
 | `{preset.name}` | Имя используемого пресета | `proxy_1080p_nvenc` |
 
@@ -458,7 +457,7 @@ def _abs(self, path: str) -> Path:
 
 **Шаблон:**
 ```
-{yyyy}/{mm}/{asset.stem}_{preset.name}{asset.ext}
+{yyyy}/{mm}/{asset.stem}_{preset.name}(несуществующая переменная)
 ```
 
 **Результат:**
@@ -468,7 +467,7 @@ def _abs(self, path: str) -> Path:
 
 **Шаблон с таймстампом:**
 ```
-{yyyy}/{mm}/{dd}/{asset.stem}_{ts}{asset.ext}
+{yyyy}/{mm}/{dd}/{asset.stem}_{ts}(несуществующая переменная)
 ```
 
 **Результат:**
@@ -540,7 +539,7 @@ def _guard_write(self) -> None:
    def _tmp_name(self, final: str) -> str:
        return f"{final}{self.tmp_suffix}-{uuid.uuid4().hex[:12]}"
    ```
-   Пример: `file.mp4.mf-tmp-a1b2c3d4e5f6`
+   Пример: `file.mp4.part-a1b2c3d4e5f6`
 
 2. После успешной записи и проверки контрольной суммы вызывается `_publish`:
     - **Local/NFS**: `os.replace(tmp, final)` — атомарная операция POSIX
@@ -659,7 +658,7 @@ def _check_cancel(cancel: asyncio.Event | None) -> None:
   "options": {
     "port": 445
   },
-  "secret_ref": "vault:secret/data/infra/nas_camera",
+  "secret_ref": "env:infra_nas_camera",
   "read_only": true,
   "enabled": true
 }
@@ -778,7 +777,7 @@ INFO  mf.storage: Upload completed: file.mp4 (1048576 bytes) in 2.3s
 {
   "id": "publish",
   "storage": "release_minio",
-  "path": "{yyyy}/{mm}/{asset.stem}_{preset.name}{asset.ext}",
+  "path": "{yyyy}/{mm}/{asset.stem}_{preset.name}(несуществующая переменная)",
   "on_conflict": "skip"
 }
 ```
