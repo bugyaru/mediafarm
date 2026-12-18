@@ -1,0 +1,13 @@
+/* конструктор пресетов */
+[x-cloak] { display: none !important; }
+.pb-root { margin-top: 14px; }
+.pb-steps { display: flex; flex-direction: column; gap: 10px; }
+.pb-step { border: 1px solid rgba(127, 127, 127, .35); border-radius: 8px; padding: 10px 12px; background: rgba(127, 127, 127, .05); }
+.pb-stephead { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.pb-stephead b { min-width: 110px; font-family: ui-monospace, monospace; font-size: 13px; }
+.pb-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 10px; }
+.pb-fields label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; opacity: .95; }
+.pb-fields label.mf-check { flex-direction: row; align-items: center; gap: 6px; }
+.pb-fields input, .pb-fields select, .pb-fields textarea { font-size: 12px; padding: 4px 6px; }
+.pb-fields b { align-self: end; margin-top: 4px; }
+.pb-fields .mf-btn-sm { align-self: end; }

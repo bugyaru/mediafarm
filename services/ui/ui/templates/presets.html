@@ -1,5 +1,8 @@
-{% extends "base.html" %}
-{% block title %}Пресеты · MediaFarm{% endblock %}
+{% extends "base.html" %}{% block title %}Пресеты · MediaFarm{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="/static/preset-builder.css?v=1">
+<script src="/static/preset-builder.js?v=4" defer></script>
+{% endblock %}
 
 {% block content %}
 <div class="mf-pagehead">
@@ -30,7 +33,10 @@
                     <button class="mf-btn mf-btn-sm {{ 'mf-btn-ok' if not p.enabled else 'mf-btn-warn' }}" title="{{ 'Включить' if not p.enabled else 'Выключить' }}">
                         {{ 'Вкл' if not p.enabled else 'Выкл' }}
                     </button>
-                </form>{% endif %}
+                </form>
+                <button class="mf-btn mf-btn-sm mf-btn-primary" hx-get="/presets/{{ p.id }}/builder" hx-target="#pb-slot" hx-swap="innerHTML"
+                        hx-on::after-swap="document.getElementById('pb-slot').scrollIntoView({behavior:'smooth'})">Редактировать</button>
+                {% endif %}
                 {% if can('preset.delete') %}
                 <form hx-post="/presets/{{ p.id }}/delete" hx-target="closest tr" hx-swap="outerHTML" hx-confirm="Удалить пресет «{{ p.name }}»?">
                     <button class="mf-btn mf-btn-sm mf-btn-danger" title="Удалить">✕</button>
@@ -43,14 +49,7 @@
     </table>
 </div>
 
-{% if can('preset.manage') %}<div class="card">
-    <h3>Новый пресет (JSON spec)</h3>
-    <textarea id="spec" name="spec" rows="16" spellcheck="false" style="width:100%">{"name":"custom_1080p","version":1,"requires_gpu":false,"steps":[{"id":"probe","engine":"ffmpeg"},{"id":"transcode","engine":"ffmpeg","video":{"codec":"h264_nvenc","cpu_codec":"libx264","bitrate":"6M"},"audio":[{"codec":"aac","bitrate":"192k"}],"scale":{"width":1920,"height":1080,"mode":"fit"}}]}</textarea>
-    <div class="mf-note" style="margin:6px 0 12px">шаги: acquire · probe · transcode · thumbnail · verify · publish · notify · двойные кавычки обязательны</div>
-    <div class="mf-row">
-        <button class="mf-btn" hx-post="/presets/validate" hx-include="#spec" hx-target="#validation">Проверить</button>
-        <button class="mf-btn mf-btn-primary" hx-post="/presets" hx-include="#spec" hx-swap="none">Сохранить</button>
-    </div>
-    <div id="validation"></div>
-</div>{% endif %}
+{% if can('preset.manage') %}
+<div id="pb-slot">{% include "_preset_builder.html" %}</div>
+{% endif %}
 {% endblock %}

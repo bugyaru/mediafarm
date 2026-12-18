@@ -1,0 +1,156 @@
+{# визуальный конструктор пресета. Контекст: builder = {mode, title, post_url, pid, initial, storages} #}
+<div class="card pb-root" x-data='presetBuilder({{ builder | tojson }})'>
+
+<div id="pb-alert" class="flash err" x-show="err" x-cloak style="margin-bottom:10px" x-text="err"></div>
+
+<div class="mf-pagehead" style="margin-bottom:8px">
+  <div><h3 style="margin:0" x-text="cfg.title"></h3>
+  <span class="mf-small mf-dim" x-show="ok" x-text="ok"></span></div>
+  <span class="mf-row" style="gap:6px">
+    <button class="mf-btn mf-btn-sm {{ 'mf-btn-primary' if builder.mode == 'new' }}" :class="tab==='visual' && 'mf-btn-primary'" @click="switchTab('visual')" type="button">Конструктор</button>
+    <button class="mf-btn mf-btn-sm" :class="tab==='json' && 'mf-btn-primary'" @click="switchTab('json')" type="button">JSON</button>
+  </span>
+</div>
+
+<form class="pb-form" hx-post="{{ builder.post_url }}" hx-target="body" hx-swap="outerHTML">
+<input type="hidden" name="spec" value="{}">
+
+<div x-show="tab==='visual'">
+  <div class="grid" style="margin-bottom:10px">
+    <label>Имя<input name="_name" x-model="p.name" required placeholder="custom_1080p"></label>
+    <label>Версия<input type="number" x-model="p.version" min="1"></label>
+    <label style="grid-column:span 2">Описание<input x-model="p.description" placeholder="необязательно"></label>
+    <label class="mf-check"><input type="checkbox" x-model="p.requires_gpu"> требует GPU</label>
+    <label x-show="p.requires_gpu">GPU-сессии<input type="number" x-model="p.gpu_sessions" min="1"></label>
+    <label>Цена CPU<input type="number" x-model="p.cpu_cost" min="0"></label>
+    <label>Попыток<input type="number" x-model="p.max_attempts" min="1"></label>
+    <label>Таймаут, с<input type="number" x-model="p.timeout_s" placeholder="без лимита"></label>
+    <label style="grid-column:span 2">Selector (k=v, построчно)<textarea rows="2" x-model="p.selector" placeholder="gpu=nvidia"></textarea></label>
+  </div>
+
+  <div class="pb-steps">
+  <template x-for="(s, i) in p.steps" :key="s._k">
+    <div class="pb-step">
+      <div class="pb-stephead">
+        <b x-text="stepTitle(s)"></b>
+        <select x-model="s.type" style="width:auto">
+          <template x-for="t in types" :key="t"><option :value="t" x-text="labels[t]"></option></template>
+        </select>
+        <template x-if="s.type==='exec'"><input x-model="s.suffix" placeholder="имя (exec:&lt;имя&gt;)" style="width:140px"></template>
+        <span class="spacer" style="flex:1"></span>
+        <button type="button" class="mf-btn mf-btn-sm" @click="moveStep(i,-1)">↑</button>
+        <button type="button" class="mf-btn mf-btn-sm" @click="moveStep(i,1)">↓</button>
+        <button type="button" class="mf-btn mf-btn-sm mf-btn-danger" @click="removeStep(i)">✕</button>
+      </div>
+
+      <div class="grid pb-fields">
+        <label>Движок<select x-model="s.engine"><option value="">авто</option><option>ffmpeg</option><option>ffmbc</option><option>ytdlp</option><option>python</option></select></label>
+        <label x-show="['acquire','probe','transcode','thumbnail'].includes(s.type)">Ускорение<select x-model="s.hwaccel"><option>auto</option><option>cuda</option><option>cpu</option></select></label>
+        <label x-show="['acquire','probe','transcode'].includes(s.type)">Режим<select x-model="s.mode"><option>staged</option><option>stream</option></select></label>
+        <label class="mf-check" x-show="['acquire','probe','transcode','thumbnail','verify','exec'].includes(s.type)"><input type="checkbox" x-model="s.resume"> возобновлять</label>
+        <label class="mf-check" x-show="s.type==='transcode'"><input type="checkbox" x-model="s.fallback_to_cpu"> откат на CPU</label>
+
+        <template x-if="s.type==='transcode'"><span style="display:contents">
+          <b class="mf-small" style="grid-column:1/-1">Видео</b>
+          <label>Кодек<input x-model="s.v_codec" list="pb-vcodecs"></label>
+          <label>CPU-кодек<input x-model="s.v_cpu_codec" list="pb-vcodecs"></label>
+          <label>RC<select x-model="s.v_rc"><option>vbr</option><option>cbr</option><option>cq</option><option>constqp</option></select></label>
+          <label>Битрейт<input x-model="s.v_bitrate" placeholder="6M"></label>
+          <label>Maxrate<input x-model="s.v_maxrate" placeholder="опц."></label>
+          <label>Bufsize<input x-model="s.v_bufsize" placeholder="опц."></label>
+          <label x-show="['cq','constqp'].includes(s.v_rc)">CQ/QP<input x-model="s.v_cq"></label>
+          <label>Пресет кодера<input x-model="s.v_preset" placeholder="p5"></label>
+          <label>Профиль<input x-model="s.v_profile" placeholder="опц."></label>
+          <label>GOP<input x-model="s.v_gop"></label>
+          <label>B-кадры<input x-model="s.v_bframes"></label>
+          <label>Пикс-формат<input x-model="s.v_pix_fmt"></label>
+          <label class="mf-check"><input type="checkbox" x-model="s.v_copy"> copy (без перекодирования)</label>
+          <b class="mf-small" style="grid-column:1/-1">Масштаб</b>
+          <label>Ширина<input x-model="s.s_width" placeholder="1920"></label>
+          <label>Высота<input x-model="s.s_height" placeholder="1080"></label>
+          <label>Режим<select x-model="s.s_mode"><option>fit</option><option>fill</option><option>exact</option></select></label>
+          <b class="mf-small" style="grid-column:1/-1">Контейнер / доп.</b>
+          <label>Контейнер<input x-model="s.container" placeholder="mp4 / mkv (из кодека)"></label>
+          <label>Деинтерлейс<select x-model="s.deinterlace"><option>auto</option><option>off</option><option>force</option></select></label>
+          <label style="grid-column:span 2">extra_in (построчно)<textarea rows="2" x-model="s.extra_in" placeholder="-analyzedur 0"></textarea></label>
+          <label style="grid-column:span 2">extra_out (построчно)<textarea rows="2" x-model="s.extra_out"></textarea></label>
+        </span></template>
+
+        <template x-if="s.type==='transcode'"><span style="display:contents">
+          <b class="mf-small" style="grid-column:1/-1">Аудио-дорожки <button type="button" class="mf-btn mf-btn-sm" @click="addAudio(i)">+ дорожка</button></b>
+          <template x-for="(a, ai) in s.audio" :key="a._k">
+            <span class="pb-track" style="display:contents">
+              <label>Кодек<input x-model="a.codec"></label>
+              <label>Битрейт<input x-model="a.bitrate"></label>
+              <label>Каналы<input x-model="a.channels"></label>
+              <label>Частота<input x-model="a.sample_rate"></label>
+              <label>Нормализация<select x-model="a.loudnorm"><option>off</option><option>ebu_r128</option></select></label>
+              <label class="mf-check"><input type="checkbox" x-model="a.copy"> copy</label>
+              <button type="button" class="mf-btn mf-btn-sm mf-btn-danger" @click="s.audio.splice(ai,1)">✕</button>
+            </span>
+          </template>
+          <span class="mf-small mf-dim" x-show="!s.audio.length">дорожек нет — аудио копируется как есть</span>
+        </span></template>
+
+        <template x-if="s.type==='publish'"><span style="display:contents">
+          <label>Хранилище<select x-model="s.storage"><template x-for="st in storageNames" :key="st.name"><option :value="st.name" x-text="st.name"></option></template></select></label>
+          <label style="grid-column:span 2">Путь-шаблон<input x-model="s.path" placeholder="{yyyy}/{mm}/{asset.stem}.mp4"></label>
+          <label>Конфликт<select x-model="s.on_conflict"><option>skip</option><option>overwrite</option><option>version</option></select></label>
+          <span class="mf-small mf-dim" style="grid-column:1/-1">шаблоны: {yyyy} {mm} {dd} {ts} {asset.name} {asset.stem} {job.id}</span>
+        </span></template>
+
+        <template x-if="s.type==='thumbnail' || s.type==='verify'"><span style="display:contents">
+          <label style="grid-column:span 2" x-show="s.type==='thumbnail'">Моменты превью<input x-model="s.at" placeholder="10%, 50%, 90%"></label>
+          <label style="grid-column:span 2">Проверки<input x-model="s.checks" placeholder="duration, bitrate, streams"></label>
+        </span></template>
+
+        <template x-if="s.type==='notify'"><span style="display:contents">
+          <label style="grid-column:span 2">Webhook URL<input x-model="s.url" placeholder="https://… (пусто = из params задачи)"></label>
+        </span></template>
+
+        <template x-if="s.type==='exec'"><span style="display:contents">
+          <label style="grid-column:span 2">Команда (обязательно)<textarea rows="2" x-model="s.cmd" placeholder="yt-dlp {input_url} -o %(out)s"></textarea></label>
+          <label>Приложение<input x-model="s.app" placeholder="опц."></label>
+          <label>Имя результата<input x-model="s.out_name" placeholder="без расширения"></label>
+          <label>Расширение<input x-model="s.out_ext" placeholder="mp4"></label>
+          <label>Glob результата<input x-model="s.out_glob" placeholder="*.mp4"></label>
+          <label style="grid-column:span 2">input_cmd (построчно)<textarea rows="2" x-model="s.input_cmd"></textarea></label>
+          <label style="grid-column:span 2">filters_cmd (построчно)<textarea rows="2" x-model="s.filters_cmd"></textarea></label>
+          <label style="grid-column:span 2">output_cmd (построчно)<textarea rows="2" x-model="s.output_cmd"></textarea></label>
+          <label style="grid-column:span 2">Env (k=v, построчно)<textarea rows="2" x-model="s.env"></textarea></label>
+          <label style="grid-column:span 2">stdout в файл<input x-model="s.stdout_file" placeholder="опц."></label>
+        </span></template>
+      </div>
+    </div>
+  </template>
+  </div>
+
+  <div class="mf-row" style="margin:10px 0; gap:6px; flex-wrap:wrap">
+    <span class="mf-small mf-dim">+ шаг:</span>
+    <template x-for="t in types" :key="t">
+      <button type="button" class="mf-btn mf-btn-sm" @click="addStep(t)" x-text="labels[t]"></button>
+    </template>
+  </div>
+</div>
+
+<div x-show="tab==='json'">
+  <textarea rows="24" spellcheck="false" style="width:100%;font-family:ui-monospace,monospace;font-size:12px"
+            x-model="json" @input="jsonEdited=true"></textarea>
+  <button type="button" class="mf-btn mf-btn-sm" @click="applyJson()">⇄ Применить JSON к форме</button>
+</div>
+
+<datalist id="pb-vcodecs">
+  <option value="h264_nvenc"><option value="hevc_nvenc"><option value="av1_nvenc">
+  <option value="libx264"><option value="libx265"><option value="libsvtav1"><option value="libaom-av1"><option value="copy">
+</datalist>
+
+<div class="mf-row" style="margin-top:12px; gap:8px">
+  <button class="mf-btn mf-btn-primary" type="submit"
+          x-text="cfg.mode==='edit' ? 'Сохранить пресет' : 'Создать пресет'"></button>
+  <label class="mf-check" x-show="cfg.mode==='edit'"><input type="checkbox" name="fork" value="1" x-show="cfg.mode==='edit'"> как новый пресет</label>
+  <button class="mf-btn" type="button" @click="refreshPreview()">Проверить локально</button>
+  <button class="mf-btn" type="button" x-show="cfg.mode==='edit'" hx-get="/presets/builder/new" hx-target="#pb-slot" hx-swap="innerHTML">+ Создать новый</button>
+</div>
+<pre class="mf-small" x-show="preview" style="max-height:180px;overflow:auto;background:rgba(127,127,127,.08);padding:8px;border-radius:6px" x-text="preview"></pre>
+</form>
+</div>

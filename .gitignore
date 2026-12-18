@@ -10,3 +10,4 @@ __pycache__/
 
 # одноразовый PAT для публикации образов
 ghcr_io_pat.txt
+docker/vendor/

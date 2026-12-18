@@ -198,6 +198,15 @@ class WatchFolderIn(BaseModel):
     max_concurrency: int = 0
     archive_mode: Literal["none", "mark", "move"] = "none"
     archive_path: str | None = None
+    output_storage_id: uuid.UUID | None = None
+    output_path: str | None = None
+
+    @field_validator("preset_id", "output_storage_id", mode="before")
+    @classmethod
+    def _empty_to_none(cls, v):
+        if v == "":
+            return None
+        return v
 
 
 class WatchFolderOut(ORMModel, WatchFolderIn):

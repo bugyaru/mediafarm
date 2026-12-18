@@ -68,6 +68,11 @@ class Emitter:
     ) -> EmitResult:
         fp = fingerprint or src.identity or "url"
         ik = asset_identity(storage_id, src.uri, fp)
+
+        # Оверрайд выхода на уровне папки
+        wf_storage = wf.get("output_storage_name") or ""
+        wf_path = wf.get("output_path")
+
         row = (await sess.execute(INSERT_ASSET, {
             "ik": ik, "wf": wf["id"], "st": storage_id, "uri": src.uri, "kind": src.kind,
             "size": size, "mtime": _ts(mtime), "fp": fp,
@@ -88,8 +93,19 @@ class Emitter:
                 return EmitResult(asset_id, None, False, f"asset_state:{state}")
             fresh = False
 
+        # Применяем оверрайд publish-шага
+        spec_db = spec.to_db()
+        if wf_storage or wf_path is not None:
+            for step in spec_db.get("steps", []):
+                if step.get("id") == "publish":
+                    if wf_storage:
+                        step["storage"] = wf_storage
+                    if wf_path is not None:
+                        step["path"] = wf_path
+                    break
+
         tpl = wf.get("job_template") or {}
-        output_uri = self._output_uri(src, spec, preset)
+        output_uri = self._output_uri(src, spec, preset, wf)
         idem = job_idempotency_key(ik, preset.name, preset.version, output_uri)
 
         params: dict[str, Any] = {"asset_meta": src.meta}
@@ -110,7 +126,7 @@ class Emitter:
             sess,
             kind=src.params.get("kind") or tpl.get("kind") or "transcode",
             preset_id=preset.id, preset_version=preset.version,
-            spec=spec.to_db(), params=params,
+            spec=spec_db, params=params,
             asset_id=asset_id, watch_folder_id=wf["id"],
             priority=src.priority if src.priority is not None else int(tpl.get("priority", 100)),
             selector=spec.selector, requires_gpu=spec.requires_gpu,
@@ -127,11 +143,12 @@ class Emitter:
             )
         return EmitResult(asset_id, job_id, created, "" if created else "duplicate_job")
 
-    def _output_uri(self, src: SourceSpec, spec: PresetSpec, preset: Preset) -> str:
+    def _output_uri(self, src: SourceSpec, spec: PresetSpec, preset: Preset, wf: dict | None = None) -> str:
         publish = next((s for s in spec.steps if s.id == "publish"), None)
         override = src.output or {}
-        storage = override.get("storage") or (publish.storage if publish else "")
-        template = override.get("path") or (publish.path if publish else "")
+        wf = wf or {}
+        storage = override.get("storage") or wf.get("output_storage_name") or (publish.storage if publish else "")
+        template = override.get("path") or wf.get("output_path") or (publish.path if publish else "")
         if not template:
             return f"{storage}/<job>"
         if "{job." in template:            # job.id ещё неизвестен — ключ по шаблону

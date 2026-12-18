@@ -4,11 +4,11 @@
     <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>{% block title %}MediaFarm{% endblock %}</title>
     <link rel="stylesheet" href="/static/app.css?v=3">
+    {% block head %}{% endblock %}
     <script src="/static/vendor/htmx.min.js" defer></script>
     <script src="/static/vendor/htmx-ws.js" defer></script>
     <script src="/static/vendor/alpine.min.js" defer></script>
-    <script src="/static/mf.js?v=3" defer></script>
-    {% block head %}{% endblock %}
+    <script src="/static/mf.js?v=4" defer></script>
 </head>
 <body hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
 {% set p = request.url.path if request is defined else '' %}

@@ -8,7 +8,7 @@
 
 <div class="mf-table-wrap mf-enhance" id="folders-wrap">
     <table class="mf-table">
-        <thead><tr><th>Имя</th><th>Хранилище</th><th>Путь</th><th>Парсер → Пресет</th><th>Статус</th><th class="mf-act">Действия</th></tr></thead>
+        <thead><tr><th>Имя</th><th>Вход</th><th>Путь</th><th>Парсер → Пресет</th><th>Выход</th><th>Статус</th><th class="mf-act">Действия</th></tr></thead>
         <tbody>
         {% for f in folders %}
         <tr class="{{ 'mf-warnrow' if f.last_error else '' }}">
@@ -16,6 +16,7 @@
             <td><span class="mf-chip">{{ smap.get(f.storage_id|string, '—') }}</span></td>
             <td><code>{{ f.path or '/' }}</code><div class="mf-small mf-dim">{{ f.include|join(', ') }}{% if f.exclude %} · кроме {{ f.exclude|join(', ') }}{% endif %}</div></td>
             <td class="mf-small">{{ f.parser_id or '—' }} → {{ pmap.get(f.preset_id|string, '—') if f.preset_id else '—' }}</td>
+            <td class="mf-small">{% if f.output_storage_id %}{{ smap.get(f.output_storage_id|string, '—') }}<br/><code>{{ f.output_path or '—' }}</code>{% else %}из пресета{% endif %}</td>
             <td>
                 <span class="mf-st {{ 's-online' if f.enabled else 's-cancelled' }}">{{ 'вкл' if f.enabled else 'выкл' }}</span>
                 <div class="mf-small mf-dim">скан: <span data-ts="{{ f.last_scan_at.isoformat() if f.last_scan_at else '' }}">—</span></div>
@@ -32,8 +33,8 @@
                 {% endif %}
             </td>
         </tr>
-        <tr class="mf-detail"><td colspan="6" id="dry-{{ f.id }}" class="mf-detail-cell"></td></tr>
-        {% else %}<tr><td colspan="6" class="mf-empty">Папок наблюдения нет — добавьте первую ниже.</td></tr>{% endfor %}
+        <tr class="mf-detail"><td colspan="7" id="dry-{{ f.id }}" class="mf-detail-cell"></td></tr>
+        {% else %}<tr><td colspan="7" class="mf-empty">Папок наблюдения нет — добавьте первую ниже.</td></tr>{% endfor %}
         </tbody>
     </table>
 </div>
@@ -57,6 +58,8 @@
         <label>Max concurrency<input name="max_concurrency" type="number" value="0" min="0"></label>
         <label>Архивация<select name="archive_mode"><option>none</option><option>mark</option><option>move</option></select></label>
         <label>Archive path<input name="archive_path" placeholder="опц."></label>
+        <label>Выходное хранилище<select name="output_storage_id"><option value="">— из пресета —</option>{% for s in storages %}<option value="{{ s.id }}">{{ s.name }} ({{ s.kind }})</option>{% endfor %}</select></label>
+        <label>Выходной путь<input name="output_path" placeholder="опц. (шаблон, напр. output/{yyyy}/{asset.stem}.mp4)"></label>
         <label class="mf-check"><input type="checkbox" name="recursive" checked> рекурсивно</label>
         <label class="mf-check"><input type="checkbox" name="enabled" checked> включена</label>
         <div class="mf-submit"><button class="mf-btn mf-btn-primary">Добавить папку</button></div>

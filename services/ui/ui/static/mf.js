@@ -7,15 +7,32 @@
         c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
     /* ── тосты ── */
-    function toast(kind, text) {
+    function toast(kind, text, ttl) {
         let box = $("#mf-toasts");
         if (!box) { box = document.createElement("div"); box.id = "mf-toasts"; document.body.appendChild(box); }
         const t = document.createElement("div");
         t.className = "mf-toast " + kind;
         t.textContent = text;
+        t.style.cursor = "pointer";
+        t.addEventListener("click", () => t.remove());
         box.appendChild(t);
-        setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .4s"; }, 3000);
-        setTimeout(() => t.remove(), 3500);
+        const hold = ttl || (kind === "err" ? 6000 : 3500);
+        setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .4s"; }, hold);
+        setTimeout(() => t.remove(), hold + 450);
+    }
+    window.mfToast = toast;   // доступно из per-page скриптов (конструктор пресетов)
+
+    /* результат PRG-редиректа (?msg=/?err=) — показывать как всплывающий тост один раз на загрузке */
+    function flashFromQuery() {
+        const qs = new URLSearchParams(location.search);
+        const ok = qs.get("msg"), bad = qs.get("err");
+        if (!ok && !bad) return;
+        if (ok) toast("ok", ok);
+        if (bad) toast("err", bad);
+        // убрать msg/err из URL, чтобы тост не повторялся при ручном обновлении
+        qs.delete("msg"); qs.delete("err");
+        const clean = location.pathname + (qs.toString() ? "?" + qs : "");
+        history.replaceState(history.state, "", clean);
     }
 
     /* ── часы пульта ── */
@@ -265,7 +282,7 @@
     function init() {
         tickClock(); setInterval(tickClock, 1000);
         refreshLive(); setInterval(refreshLive, 5000);
-        armFlash(); enhanceAll();
+        armFlash(); enhanceAll(); flashFromQuery();
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
     else init();

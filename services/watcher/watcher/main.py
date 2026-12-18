@@ -29,13 +29,18 @@ SELECT_FOLDERS = text("""
 SELECT w.id, w.name, w.storage_id, w.path, w.recursive, w.enabled, w.poll_interval_s,
        w.stability_s, w.include, w.exclude, w.ready_marker, w.parser_id, w.parser_opts,
        w.preset_id, w.job_template, w.concurrency_key, w.max_concurrency,
-       w.archive_mode, w.archive_path, s.base_uri AS storage_base_uri
-FROM watch_folder w JOIN storage s ON s.id = w.storage_id
+       w.archive_mode, w.archive_path, w.output_storage_id, w.output_path,
+       s.base_uri AS storage_base_uri, o.name AS output_storage_name
+FROM watch_folder w
+JOIN storage s ON s.id = w.storage_id
+LEFT JOIN storage o ON o.id = w.output_storage_id
 WHERE w.enabled ORDER BY w.name
 """)
 SELECT_FOLDER = text("""
-SELECT w.*, s.base_uri AS storage_base_uri
-FROM watch_folder w JOIN storage s ON s.id = w.storage_id
+SELECT w.*, s.base_uri AS storage_base_uri, o.name AS output_storage_name
+FROM watch_folder w
+JOIN storage s ON s.id = w.storage_id
+LEFT JOIN storage o ON o.id = w.output_storage_id
 WHERE w.id = :i AND w.enabled
 """)
 

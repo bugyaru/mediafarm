@@ -22,7 +22,7 @@ WITH candidate AS (
       AND j.run_after <= now()
       AND CAST(:labels AS jsonb) @> j.selector
       AND (NOT j.requires_gpu OR :gpu_free > 0)
-      AND j.gpu_sessions <= :gpu_free
+      AND (NOT j.requires_gpu OR j.gpu_sessions <= :gpu_free)
       AND j.cpu_cost <= :cpu_free
       AND (j.concurrency_key IS NULL OR j.concurrency_limit = 0 OR (
               SELECT count(*) FROM job r

@@ -322,6 +322,10 @@ async def folders_create(request: Request, sess: AsyncSession = Depends(db_sessi
             data["preset_id"] = uuid.UUID(data["preset_id"])
         else:
             data.pop("preset_id", None)
+        if data.get("output_storage_id"):
+            data["output_storage_id"] = uuid.UUID(data["output_storage_id"])
+        else:
+            data.pop("output_storage_id", None)
         obj = WatchFolder(**{k: v for k, v in data.items() if k in WatchFolder.__table__.columns})
         sess.add(obj)
         await sess.flush()
@@ -368,13 +372,76 @@ async def folders_dry_run(request: Request, fid: uuid.UUID, sess: AsyncSession =
 async def presets_page(request: Request, sess: AsyncSession = Depends(db_session),
                        user=Depends(require_perm("page.presets"))):
     rows = (await sess.execute(select(Preset).order_by(Preset.name, Preset.version.desc()))).scalars().all()
-    return render(request, "presets.html", user, presets=rows, builtins=sorted(BUILTIN_PRESETS))
+    return render(request, "presets.html", user, presets=rows, builtins=sorted(BUILTIN_PRESETS),
+                  builder=_pb_new_ctx(await _pb_storages(sess)))
+
+
+async def _pb_storages(sess):
+    names = (await sess.execute(select(Storage.name).order_by(Storage.name))).scalars().all()
+    return [{"name": n} for n in names]
+
+
+def _pb_new_ctx(storages):
+    return {"mode": "new", "title": "Новый пресет", "post_url": "/presets",
+            "pid": None, "initial": None, "storages": storages}
+
+
+def _pb_edit_ctx(obj, storages):
+    return {"mode": "edit", "title": f"Редактирование: {obj.name} v{obj.version}",
+            "post_url": f"/presets/{obj.id}/update", "pid": str(obj.id),
+            "initial": obj.spec, "storages": storages}
+
+
+@router.get("/presets/builder/new")
+async def presets_builder_new(request: Request, sess: AsyncSession = Depends(db_session),
+                              user=Depends(require_perm("preset.manage"))):
+    return render(request, "_preset_builder.html", user, builder=_pb_new_ctx(await _pb_storages(sess)))
+
+
+@router.get("/presets/{pid}/builder")
+async def presets_builder_edit(request: Request, pid: uuid.UUID, sess: AsyncSession = Depends(db_session),
+                               user=Depends(require_perm("preset.manage"))):
+    obj = await sess.get(Preset, pid)
+    if obj is None:
+        return HTMLResponse("<div class='card'>Пресет не найден</div>", status_code=404)
+    return render(request, "_preset_builder.html", user, builder=_pb_edit_ctx(obj, await _pb_storages(sess)))
+
+
+@router.post("/presets/{pid}/update")
+async def presets_update(request: Request, pid: uuid.UUID, sess: AsyncSession = Depends(db_session),
+                         user=Depends(require_perm("preset.manage"))):
+    form = await request.form()
+    try:
+        obj = await sess.get(Preset, pid)
+        if obj is None:
+            raise ValueError("пресет не найден")
+        spec = validate_spec(json.loads(str(form.get("spec") or "{}")))
+        if form.get("fork"):                      # «как новый пресет» — вставка вместо правки
+            dup = (await sess.execute(select(Preset).where(
+                Preset.name == spec.name, Preset.version == spec.version))).scalar_one_or_none()
+            if dup is not None:
+                raise ValueError(f"пресет «{spec.name}» v{spec.version} уже существует — поднимите версию")
+            obj = Preset(name=spec.name, version=spec.version, description=spec.description,
+                         spec=spec.to_db(), enabled=True)
+            sess.add(obj)
+            action = "preset_fork"
+        else:
+            obj.name, obj.version = spec.name, spec.version
+            obj.description = spec.description
+            obj.spec = spec.to_db()
+            action = "preset_update"
+        await sess.flush()
+        await audit(sess, user.username, action, "preset", obj.id, {"name": spec.name, "version": spec.version})
+        await sess.commit()
+    except Exception as e:  # noqa: BLE001
+        return back(request, "/presets", err=f"Не сохранено: {e}")
+    return back(request, "/presets", msg=f"Пресет «{spec.name}» v{spec.version} сохранён")
 
 @router.post("/presets")
 async def presets_create(request: Request, sess: AsyncSession = Depends(db_session), user=Depends(require_perm("preset.manage"))):
     form = await request.form()
     try:
-        spec = validate_spec(json.loads(form.get("spec") or "{}"))
+        spec = validate_spec(json.loads(str(form.get("spec") or "{}")))
         obj = Preset(name=spec.name, version=spec.version, description=spec.description,
                      spec=spec.to_db(), enabled=True)
         sess.add(obj)

@@ -97,6 +97,10 @@ class WatchFolder(Base):
     max_concurrency: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     archive_mode: Mapped[str] = mapped_column(String(16), nullable=False, server_default=text("'none'"))
     archive_path: Mapped[str | None] = mapped_column(Text)
+    output_storage_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("storage.id", ondelete="SET NULL")
+    )
+    output_path: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[dt.datetime] = _created()
     updated_at: Mapped[dt.datetime] = _updated()
     __table_args__ = (
