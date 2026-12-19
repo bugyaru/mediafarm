@@ -7,9 +7,10 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import text
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from mf_core.errors import LeaseLost
@@ -249,7 +250,7 @@ async def requeue_manual(session: AsyncSession, job_id: uuid.UUID) -> bool:
                        cancel_requested=false, run_after=now(), updated_at=now()
         WHERE id=:id AND state IN ('failed','cancelled')
     """), {"id": job_id})
-    return (res.rowcount or 0) > 0
+    return (cast("CursorResult[Any]", res).rowcount or 0) > 0
 
 
 # ------------------------------- workers -----------------------------------

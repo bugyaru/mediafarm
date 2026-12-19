@@ -68,7 +68,12 @@ class S3Backend(Backend):
     def _mk(self, info: dict) -> Entry:
         rel = self._rel(info["name"])
         lm = info.get("LastModified") or info.get("mtime")
-        mtime = lm.timestamp() if hasattr(lm, "timestamp") else float(lm or 0)
+        if lm is None:
+            mtime = 0.0
+        elif isinstance(lm, (int, float)):
+            mtime = float(lm)
+        else:
+            mtime = float(lm.timestamp())
         etag = (info.get("ETag") or info.get("etag") or "").strip('"') or None
         return Entry(
             path=rel, uri=self.uri(rel), size=int(info.get("size") or 0),
@@ -186,13 +191,13 @@ class S3Backend(Backend):
         key = self._key(path)
         fs = await self.fs()
 
-        # Аккумулируем chunks
+        # Аккумулируем chunks; tmp_file — единственный признак спулинга (маленький файл
+        # остаётся в buf; mypy сужает по is-not-None без дополнительного флага)
         buf = bytearray()
         tmp_file = None
-        spilled = False
 
         async for data in chunks:
-            if spilled:
+            if tmp_file is not None:
                 tmp_file.write(data)
             else:
                 buf.extend(data)
@@ -202,10 +207,9 @@ class S3Backend(Backend):
                         prefix="mf-s3-", suffix=".part", delete=False)
                     tmp_file.write(buf)
                     buf = bytearray()
-                    spilled = True
 
         try:
-            if spilled:
+            if tmp_file is not None:
                 # Большой файл: загружаем с диска через put_file (multipart)
                 tmp_file.flush()
                 tmp_file.close()

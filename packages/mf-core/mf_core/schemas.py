@@ -47,7 +47,9 @@ class VideoSpec(BaseModel):
     gop: int | None = 50
     bframes: int | None = 2
     pix_fmt: str = "yuv420p"
-    copy: bool = False
+    # имя поля = ключ в JSON-спе пресета ('copy' = stream copy); затеняет BaseModel.copy —
+    # осознанно: переименование сломает все сохранённые спеки и UI-конструктор
+    copy: bool = False  # type: ignore[assignment]
 
 
 class AudioSpec(BaseModel):
@@ -56,7 +58,7 @@ class AudioSpec(BaseModel):
     channels: int | None = 2
     sample_rate: int | None = 48000
     loudnorm: Literal["off", "ebu_r128"] = "off"
-    copy: bool = False
+    copy: bool = False  # type: ignore[assignment]  # см. комментарий в VideoSpec
     map: str = "0:a?"
 
 

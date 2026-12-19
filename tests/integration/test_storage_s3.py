@@ -8,7 +8,9 @@ import pytest
 from mf_core.storage.base import StorageRow
 from mf_core.storage.s3 import S3Backend
 
-pytestmark = pytest.mark.integration
+# loop_scope=module: aiobotocore кэширует глобальный клиент-creator, привязанный
+# к event loop первого теста; на function-loop второй тест ловил "Event loop is closed"
+pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="module")]
 
 
 @pytest.fixture(scope="module")

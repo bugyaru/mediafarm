@@ -57,7 +57,9 @@ class NfsBackend(Backend):
         self._nfs_url = f"nfs://{self.host}/{self.share}"
         self._client: NFS | None = None
 
-    def _client(self) -> NFS:
+    def _nfs(self) -> NFS:
+        # имя метода НЕ должно совпадать с атрибутом: self._client в __init__
+        # затенял бы метод одноимённым атрибутом → None() на первом же вызове
         if self._client is None:
             self._client = _get_nfs_client(self._nfs_url)
         return self._client
@@ -82,7 +84,7 @@ class NfsBackend(Backend):
 
     async def stat(self, path: str) -> Entry:
         def _do():
-            client = self._client()
+            client = self._nfs()
             return client.stat(self._path(path))
         try:
             st = await asyncio.to_thread(_do)
@@ -94,7 +96,7 @@ class NfsBackend(Backend):
 
     async def list(self, path: str = "", recursive: bool = False) -> AsyncIterator[Entry]:
         def _scan() -> list[Entry]:
-            client = self._client()
+            client = self._nfs()
             out: list[Entry] = []
             stack = [self._path(path)]
             while stack:
@@ -123,7 +125,7 @@ class NfsBackend(Backend):
 
     async def exists(self, path: str) -> bool:
         def _do():
-            client = self._client()
+            client = self._nfs()
             try:
                 client.stat(self._path(path))
                 return True
@@ -133,7 +135,7 @@ class NfsBackend(Backend):
 
     async def _reader(self, path: str, offset: int) -> AsyncIterator[bytes]:
         def _open():
-            client = self._client()
+            client = self._nfs()
             fd = client.open(self._path(path), os.O_RDONLY)
             if offset:
                 client.lseek(fd, offset, os.SEEK_SET)
@@ -141,30 +143,30 @@ class NfsBackend(Backend):
         fd = await asyncio.to_thread(_open)
         try:
             while True:
-                data = await asyncio.to_thread(self._client().read, fd, self.chunk)
+                data = await asyncio.to_thread(self._nfs().read, fd, self.chunk)
                 if not data:
                     break
                 yield data
         finally:
-            await asyncio.to_thread(self._client().close, fd)
+            await asyncio.to_thread(self._nfs().close, fd)
 
     async def _writer(self, path: str, chunks: AsyncIterator[bytes], size: int | None) -> None:
         def _open():
-            client = self._client()
+            client = self._nfs()
             # O_WRONLY | O_CREAT | O_TRUNC
             flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
             return client.open(self._path(path), flags)
         fd = await asyncio.to_thread(_open)
         try:
             async for c in chunks:
-                await asyncio.to_thread(self._client().write, fd, c)
-            await asyncio.to_thread(self._client().fsync, fd)
+                await asyncio.to_thread(self._nfs().write, fd, c)
+            await asyncio.to_thread(self._nfs().fsync, fd)
         finally:
-            await asyncio.to_thread(self._client().close, fd)
+            await asyncio.to_thread(self._nfs().close, fd)
 
     async def _publish(self, tmp: str, final: str, overwrite: bool) -> None:
         def _do():
-            client = self._client()
+            client = self._nfs()
             src, dst = self._path(tmp), self._path(final)
             if overwrite:
                 with contextlib.suppress(FileNotFoundError):
@@ -174,7 +176,7 @@ class NfsBackend(Backend):
 
     async def delete(self, path: str) -> None:
         def _do():
-            client = self._client()
+            client = self._nfs()
             p = self._path(path)
             st = client.stat(p)
             if statmod.S_ISDIR(st.st_mode):
@@ -185,7 +187,7 @@ class NfsBackend(Backend):
 
     async def mkdirs(self, path: str) -> None:
         def _do():
-            client = self._client()
+            client = self._nfs()
             # libnfs не имеет makedirs, создаём рекурсивно
             parts = self._path(path).split("/")
             cur = ""
@@ -200,7 +202,7 @@ class NfsBackend(Backend):
     async def move(self, src: str, dst: str) -> None:
         self._guard_write()
         def _do():
-            client = self._client()
+            client = self._nfs()
             # Создаём родительскую директорию dst
             dst_path = self._path(dst)
             parent = "/".join(dst_path.split("/")[:-1])

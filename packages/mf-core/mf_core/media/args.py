@@ -34,7 +34,9 @@ def fit(src_w: int, src_h: int, spec: ScaleSpec) -> tuple[int, int, tuple[int, i
         return w, h, crop
     if th:
         return even(src_w * th / src_h), even(th), None
-    return even(tw), even(src_h * tw / src_w), None  # type: ignore[arg-type]
+    if tw is None:
+        return even(src_w), even(src_h), None  # цель не задана — без масштабирования
+    return even(tw), even(src_h * tw / src_w), None
 
 
 def input_resilience(uri: str, s: Settings | None = None) -> list[str]:

@@ -36,6 +36,7 @@ import contextlib
 import os
 import signal
 from dataclasses import dataclass
+from typing import Any
 
 from mf_core.config import Settings, get_settings
 from mf_core.errors import ConfigInvalidError
@@ -177,9 +178,11 @@ async def probe_caps(settings: Settings | None = None, *, force: bool = False) -
             # реальная причина всплывёт при запуске задачи (rc=127 / FileNotFoundError)
             caps = FfmbcCaps()
         else:
+            kw: dict[str, Any] = {}
+            kw.update(zip(_PROBES.keys(), flags, strict=True))
+            kw.update(zip(_FORMS.keys(), forms, strict=True))
             caps = FfmbcCaps(
-                **dict(zip(_PROBES.keys(), flags, strict=True)),
-                **dict(zip(_FORMS.keys(), forms, strict=True)),
+                **kw,
                 loglevel=log_form,
                 version=(out.splitlines() or [""])[0][:120], probed=True,
             )

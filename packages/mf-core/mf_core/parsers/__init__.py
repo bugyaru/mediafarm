@@ -115,7 +115,7 @@ def spec_from_row(
     """Общий конструктор SourceSpec для табличных парсеров (xml/csv/json)."""
     if url_template:
         try:
-            raw = url_template.format(**row)
+            raw: Any = url_template.format(**row)
         except (KeyError, IndexError):
             return None
     else:

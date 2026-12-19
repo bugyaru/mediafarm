@@ -9,9 +9,10 @@ import datetime as dt
 import re
 import uuid
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import text
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 TOOLS = ("ytdlp", "ffmpeg", "ffmbc", "ffprobe", "worker")
@@ -187,11 +188,11 @@ async def totals(session: AsyncSession, job_id: uuid.UUID | str) -> dict[str, An
         SELECT count(*) AS lines, COALESCE(max(id), 0) AS last_id,
                count(*) FILTER (WHERE level = 'error') AS errors
         FROM job_log WHERE job_id = CAST(:jid AS uuid)
-    """), {"jid": str(job_id)})).mappings().first()
+    """), {"jid": str(job_id)})).mappings().one()
     return {"lines": int(r["lines"]), "last_id": int(r["last_id"]), "errors": int(r["errors"])}
 
 
 async def purge(session: AsyncSession, days: int) -> int:
     res = await session.execute(
         text("DELETE FROM job_log WHERE ts < now() - make_interval(days => :d)"), {"d": days})
-    return res.rowcount or 0
+    return cast("CursorResult[Any]", res).rowcount or 0

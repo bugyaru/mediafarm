@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import copy
 import uuid
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import text
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mf_core.errors import ConfigInvalidError
@@ -203,7 +204,7 @@ async def seed_presets(session: AsyncSession) -> int:
             ON CONFLICT (name, version) DO NOTHING
         """), {"n": name, "v": spec.version, "d": spec.description,
                "s": __import__("json").dumps(snapshot(spec))})
-        created += res.rowcount or 0
+        created += cast("CursorResult[Any]", res).rowcount or 0
     return created
 
 

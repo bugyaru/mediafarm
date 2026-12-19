@@ -15,7 +15,7 @@ from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 import aiofiles
 
@@ -195,7 +195,7 @@ class Backend(ABC):
 
         rep = Reporter(on_progress, direction="download", storage=self.row.name, path=path)
         resumed = offset  # сколько уже было на диске (для TransferResult.resumed_from)
-        mode = "ab" if offset else "wb"
+        mode: Literal["ab", "wb"] = "ab" if offset else "wb"
         async with aiofiles.open(part, mode) as f:
             if offset:
                 await f.seek(offset)
