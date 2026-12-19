@@ -12,6 +12,7 @@ from mf_core.secrets import SecretResolver
 from mf_core.storage.base import Backend, StorageRow
 from mf_core.storage.ftp import FtpBackend
 from mf_core.storage.local import LocalBackend
+from mf_core.storage.nfs import NfsBackend
 from mf_core.storage.s3 import S3Backend
 from mf_core.storage.smb import SmbBackend
 
@@ -20,14 +21,20 @@ BUILDERS: dict[str, type] = {
     "smb": SmbBackend,
     "s3": S3Backend,
     "ftp": FtpBackend,
+    # NFS всегда в реестре: отсутствие libnfs.so определяется при mount
+    # понятной StorageError, а не отсутствием ключа (KeyError в UI-тесте).
+    "nfs": NfsBackend,
 }
 
-try:
-    from mf_core.storage import nfs as _nfs
-    if _nfs.NFS is not None:
-        BUILDERS["nfs"] = _nfs.NfsBackend
-except ImportError:
-    pass
+
+def get_backend(kind: str) -> type[Backend]:
+    cls = BUILDERS.get(kind)
+    if cls is None:
+        raise ConfigInvalidError(
+            f"тип хранилища {kind!r} не поддерживается "
+            f"(доступны: {', '.join(sorted(BUILDERS))})"
+        )
+    return cls
 
 @dataclass(frozen=True, slots=True)
 class ParsedUri:

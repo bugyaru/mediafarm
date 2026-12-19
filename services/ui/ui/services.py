@@ -18,7 +18,7 @@ from mf_core.schemas import JobCreate, PresetSpec
 from mf_core.secrets import SecretResolver
 from mf_core.storage import StorageRegistry
 from mf_core.storage.base import StorageRow
-from mf_core.storage.registry import BUILDERS
+from mf_core.storage.registry import get_backend
 from mf_core.storage.template import build_context, render
 from mf_core.telemetry import get_logger
 from sqlalchemy import select, text
@@ -99,7 +99,7 @@ async def create_job(sess: AsyncSession, data: JobCreate, actor: str,
 # ------------------------------ хранилища ----------------------------------
 async def test_storage(row: Storage, writable_probe: bool = True) -> dict[str, Any]:
     creds = SecretResolver().resolve(row.secret_ref)
-    be = BUILDERS[row.kind](StorageRow.from_orm(row), creds)
+    be = get_backend(row.kind)(StorageRow.from_orm(row), creds)
     started = time.monotonic()
     result: dict[str, Any] = {"kind": row.kind, "entries": [], "writable": None}
     try:
