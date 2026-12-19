@@ -49,14 +49,24 @@ class NfsBackend(Backend):
         from urllib.parse import unquote, urlsplit
         u = urlsplit(row.base_uri)
         self.host = u.hostname or ""
-        parts = unquote(u.path).strip("/").split("/", 1)
-        self.share = parts[0]
-        self.prefix = parts[1] if len(parts) > 1 else ""
-        if not self.host or not self.share:
+        full = unquote(u.path).strip("/")
+        # экспорт по умолчанию — весь путь URI (NFSv3 MOUNT требует точного
+        # пути экспорта); подпапку внутри экспорта задают опцией "export"
+        exp = str(self.options.get("export", "")).strip("/")
+        if exp:
+            if not (full == exp or full.startswith(exp + "/")):
+                raise StorageError(
+                    f"NFS export {exp!r} не является префиксом пути {full!r}")
+            self.export = "/" + exp
+            self.prefix = full[len(exp):].strip("/")
+        else:
+            self.export = "/" + full if full else "/"
+            self.prefix = ""
+        if not self.host or self.export == "/":
             raise StorageError(f"некорректный NFS URI: {row.base_uri}")
         self._versions = self._parse_vers(self.options.get("vers", "auto"))
         self._timeout_ms = int(float(self.options.get("timeout_s", 30)) * 1000)
-        self._key = (self.host, f"/{self.share}", self._versions)
+        self._key = (self.host, self.export, self._versions)
 
     @staticmethod
     def _parse_vers(value) -> tuple[int, ...]:
@@ -76,7 +86,7 @@ class NfsBackend(Backend):
             client = _CLIENTS.get(self._key)
             if client is None:
                 client = connect_auto(
-                    self.host, f"/{self.share}",
+                    self.host, self.export,
                     versions=self._versions, timeout_ms=self._timeout_ms)
                 _CLIENTS[self._key] = client
             return client

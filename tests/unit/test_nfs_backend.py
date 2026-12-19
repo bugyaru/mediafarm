@@ -147,7 +147,11 @@ def fake(monkeypatch):
     client = FakeClient()
     monkeypatch.setattr(nfsmod, "_CLIENTS", {})
 
-    def make(options=None, base="nfs://nas1/share/data", read_only=False):
+    def make(options=None, base=None, read_only=False):
+        if base is None:
+            # классика: export=share, внутри него рабочая папка data
+            base, options = "nfs://nas1/share/data", {"export": "share",
+                                                      **(options or {})}
         row = StorageRow(id=uuid.uuid4(), name="nfs-test", kind="nfs",
                          base_uri=base, options=options or {},
                          read_only=read_only)
@@ -166,6 +170,26 @@ def test_vers_options(fake):
     assert fake({"vers": "4"})._versions == (4,)
     with pytest.raises(StorageError):
         fake({"vers": "5"})
+
+
+def test_export_default_is_whole_path(fake):
+    be = fake(base="nfs://nas1/volume3/k8s-vlm")
+    assert be.export == "/volume3/k8s-vlm" and be.prefix == ""
+    # внутри экспорта пути абсолютные от его корня: имя экспорта не дублируется
+    assert be._path("f.bin") == "/f.bin"
+
+
+def test_export_option_splits_prefix(fake):
+    be = fake({"export": "volume3/k8s-vlm"},
+              base="nfs://nas1/volume3/k8s-vlm/team-a")
+    assert be.export == "/volume3/k8s-vlm"
+    assert be.prefix == "team-a"
+    assert be._path("x/f") == "/team-a/x/f"
+
+
+def test_export_option_must_be_prefix(fake):
+    with pytest.raises(StorageError):
+        fake({"export": "other"}, base="nfs://nas1/volume3/k8s")
 
 
 def test_bad_uri(fake):
