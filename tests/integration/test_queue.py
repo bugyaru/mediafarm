@@ -98,6 +98,11 @@ async def test_concurrency_limit(migrated_db):
     sm = _sm(migrated_db, poolclass=NullPool)
     key = f"ftp-lim-{uuid.uuid4().hex[:6]}"
     async with sm() as s, s.begin():
+        # база сессии общая на весь файл: заимствованные queued-задачи чужих
+        # тестов иначе уводятся первым же claim и гейт конкурентности «проезжает»
+        # по ошибке (порядкозависмый flake) — чистим очередь перед изо-замером
+        await s.execute(text("DELETE FROM job WHERE state = 'queued'"))
+    async with sm() as s, s.begin():
         for _ in range(3):
             await q.enqueue(s, concurrency_key=key, concurrency_limit=1)
     async with sm() as s, s.begin():
