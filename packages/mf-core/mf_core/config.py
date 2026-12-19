@@ -188,8 +188,15 @@ class Settings(BaseSettings):
 
     @property
     def sync_dsn(self) -> str:
-        """DSN для alembic/APScheduler (psycopg3)."""
+        """DSN-URL для SQLAlchemy на драйвере psycopg3 (alembic). Не для psycopg.connect!"""
         return self.db_dsn.replace("postgresql+asyncpg://", "postgresql+psycopg://")
+
+    @property
+    def libpq_dsn(self) -> str:
+        """Обычный libpq-URL (psycopg.connect, psql): без SQLAlchemy-суффикса драйвера."""
+        return (self.db_dsn
+                .replace("postgresql+asyncpg://", "postgresql://")
+                .replace("postgresql+psycopg://", "postgresql://"))
 
     @property
     def asyncpg_dsn(self) -> str:

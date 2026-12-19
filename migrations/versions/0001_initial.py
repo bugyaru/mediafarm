@@ -150,7 +150,7 @@ def upgrade() -> None:
         sa.Column("kind", sa.String(16), nullable=False, server_default=sa.text("'file'")),
         sa.Column("size", sa.BigInteger),
         sa.Column("mtime", TS),
-        sa.Column("fingerprint", sa.String(128), nullable=False),
+        sa.Column("fingerprint", sa.Text(), nullable=False),
         sa.Column("checksum", sa.String(128)),
         _json("probe"), _json("meta"),
         sa.Column("parent_id", UUID, sa.ForeignKey("asset.id", ondelete="SET NULL")),

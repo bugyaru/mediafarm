@@ -58,7 +58,8 @@ async def archive_pass(wf: dict, registry: StorageRegistry, sf, settings: Settin
         async with sf() as sess, sess.begin():
             await sess.execute(text("""
                 UPDATE asset SET archived_at = now(),
-                    meta = meta || jsonb_build_object('archived', true, 'archive_mode', :m),
+                    meta = meta || jsonb_build_object('archived', true, 'archive_mode',
+                                                      CAST(:m AS text)),
                     updated_at = now()
                 WHERE id = :i AND archived_at IS NULL
             """), {"i": row["id"], "m": mode})

@@ -78,7 +78,8 @@ class Watcher:
         setup_logging()
         s = self.s
         self._server = await serve_observability(s.metrics_port, self.state)
-        self.sf = async_sessionmaker(db.get_engine(), expire_on_commit=False, autoflush=False)
+        self.sf = async_sessionmaker(db.get_engine(s.db_dsn), expire_on_commit=False,
+                                     autoflush=False)
         # отдельный engine под advisory-локи: соединение держится всё время владения
         self.lock_engine = create_async_engine(s.db_dsn, poolclass=NullPool)
         async with self.sf() as sess, sess.begin():

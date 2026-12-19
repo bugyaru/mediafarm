@@ -38,7 +38,7 @@ def test_ws_streams_job_row(migrated_db, monkeypatch):
                         follow_redirects=False)
         assert r.status_code == 303
         with client.websocket_connect("/ws/jobs") as ws:
-            sync_dsn = Settings(db_dsn=migrated_db).sync_dsn
+            sync_dsn = Settings(db_dsn=migrated_db).libpq_dsn
             with psycopg.connect(sync_dsn) as conn, conn.cursor() as cur:
                 cur.execute("UPDATE job SET progress = %s::jsonb WHERE id = %s",
                             ('{"pct": 42.5, "step": "transcode"}', str(jid)))

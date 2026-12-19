@@ -51,7 +51,8 @@ class FolderScanner:
         st = ScanStats()
         started = time.monotonic()
         wf = self.wf
-        limit = int((wf.get("job_template") or {}).get("max_backlog") or self.s.watcher_max_backlog)
+        jt = (wf.get("job_template") or {}).get("max_backlog")
+        limit = self.s.watcher_max_backlog if jt is None else int(jt)   # 0 — валидный лимит
         async with self.sf() as sess:
             backlog = await q.backlog(sess, wf["id"])
         M.BACKLOG.labels(self.label).set(backlog)
@@ -82,10 +83,13 @@ class FolderScanner:
                     continue
                 st.scanned += 1
                 try:
+                    # наблюдение за стабильностью ведём ВСЕГДА (в т.ч. пока ждём маркер):
+                    # залитый файл «дозревает» параллельно, а не заново после появления .done
+                    stable = self.tracker.is_stable(entry.uri, entry.size, entry.mtime)
                     if wf["ready_marker"] and not await self._marker_ready(entry):
                         st.pending += 1
                         continue
-                    if not self.tracker.is_stable(entry.uri, entry.size, entry.mtime):
+                    if not stable:
                         st.pending += 1
                         continue
                     await self._handle_entry(entry, preset, spec, st, parent_cache)

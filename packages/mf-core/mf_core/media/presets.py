@@ -47,6 +47,7 @@ BUILTIN_PRESETS: dict[str, dict[str, Any]] = {
              "scale": {"height": 1080, "mode": "fit"},
              "audio": [{"codec": "aac", "bitrate": "192k", "channels": 2}],
              "container": "mp4", "extra_out": ["-movflags", "+faststart"]},
+            {"id": "thumbnail", "engine": "ffmpeg", "at": ["10%"]},
             {"id": "verify", "checks": ["has_video", "duration_delta<=1.0"]},
             {"id": "publish", "storage": "out", "path": "{yyyy}/{mm}/{asset.stem}_cpu.mp4"},
         ],
@@ -146,7 +147,11 @@ def apply_overrides(spec: dict, overrides: dict | None) -> dict:
             out["steps"] = [merged if s.get("id") == step_id else s for s in out["steps"]]
             steps = {s["id"]: s for s in out["steps"]}
         else:
-            out.setdefault("meta_overrides", {})[step_id] = patch
+            # раньше это тонуло в «meta_overrides», который никто не читал:
+            # оверрайды шага, которого в пресете нет, молча исчезали
+            raise ConfigInvalidError(
+                f"override для шага «{step_id}»: его нет в пресете "
+                f"(шаги: {', '.join(steps)})")
     return out
 
 

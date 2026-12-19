@@ -13,16 +13,23 @@ from sqlalchemy.ext.asyncio import (
 
 from mf_core.config import get_settings
 
-_engine: AsyncEngine | None = None
+_engines: dict[str, AsyncEngine] = {}
 _sessionmaker: async_sessionmaker[AsyncSession] | None = None
 
 
-def get_engine() -> AsyncEngine:
-    global _engine
-    if _engine is None:
-        s = get_settings()
-        _engine = create_async_engine(
-            s.db_dsn,
+def get_engine(dsn: str | None = None) -> AsyncEngine:
+    """Движок по DSN (по умолчанию — из глобальных Settings).
+
+    Кэш по dsn обязателен: воркеры/ватчеры могут конструироваться с
+    локальным Settings (тесты, sidecar-режимы) — молчаливый возврат к
+    глобальному MF_DB_DSN подключал их к чужой БД.
+    """
+    s = get_settings()
+    key = dsn or s.db_dsn
+    eng = _engines.get(key)
+    if eng is None:
+        eng = _engines[key] = create_async_engine(
+            key,
             pool_size=s.db_pool_size,
             max_overflow=s.db_max_overflow,
             pool_timeout=s.db_pool_timeout_s,
@@ -36,7 +43,7 @@ def get_engine() -> AsyncEngine:
                 }
             },
         )
-    return _engine
+    return eng
 
 
 def get_sessionmaker() -> async_sessionmaker[AsyncSession]:
@@ -63,7 +70,8 @@ async def ping() -> bool:
 
 
 async def dispose() -> None:
-    global _engine, _sessionmaker
-    if _engine is not None:
-        await _engine.dispose()
-    _engine, _sessionmaker = None, None
+    global _sessionmaker
+    for eng in _engines.values():
+        await eng.dispose()
+    _engines.clear()
+    _sessionmaker = None

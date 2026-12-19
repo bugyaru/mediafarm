@@ -79,7 +79,8 @@ class Worker:
         self.hw, labels, caps = await detect(s)
         gpu_slots = s.effective_gpu_slots if self.hw.cuda else 0
         self.slots = Slots(cpu_total=max(1, s.cpu_slots), gpu_total=gpu_slots)
-        self.sf = async_sessionmaker(db.get_engine(), expire_on_commit=False, autoflush=False)
+        self.sf = async_sessionmaker(db.get_engine(s.db_dsn), expire_on_commit=False,
+                                     autoflush=False)
 
         async with self.sf() as sess, sess.begin():
             await self.registry.refresh(sess)

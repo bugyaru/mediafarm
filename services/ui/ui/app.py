@@ -31,6 +31,10 @@ async def lifespan(app: FastAPI):
     async with session_scope() as sess:
         await app.state.registry.refresh(sess)
         await bootstrap_admin(sess, s)
+        # built-in пресеты должны быть видны сразу после установки (идемпотентно:
+        # seed_presets создаёт только отсутствующие имена, правки юзера не трогает)
+        from mf_core.media.presets import seed_presets
+        await seed_presets(sess)
     app.state.bus = PgEventBus(s.asyncpg_dsn)
     await app.state.bus.start()
     app.state.control = ControlPlane(s, app.state.registry)
