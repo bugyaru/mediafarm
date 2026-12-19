@@ -17,7 +17,8 @@ try:
 except ImportError:
     NFS = None
 
-from mf_core.config import get_settings
+import contextlib
+
 from mf_core.errors import SourceInvalidError, StorageError
 from mf_core.storage.base import Backend, Entry
 
@@ -166,10 +167,8 @@ class NfsBackend(Backend):
             client = self._client()
             src, dst = self._path(tmp), self._path(final)
             if overwrite:
-                try:
+                with contextlib.suppress(FileNotFoundError):
                     client.unlink(dst)
-                except FileNotFoundError:
-                    pass
             client.rename(src, dst)
         await asyncio.to_thread(_do)
 

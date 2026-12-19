@@ -13,12 +13,11 @@ from __future__ import annotations
 
 import json
 
-from sqlalchemy import text
-
 from mf_core.config import Settings
 from mf_core.errors import ConfigInvalidError
 from mf_core.storage import StorageRegistry
 from mf_core.telemetry import get_logger
+from sqlalchemy import text
 
 log = get_logger("mf.cleanup")
 
@@ -106,7 +105,7 @@ async def cleanup_pass(wf: dict, registry: StorageRegistry, sf, settings: Settin
         try:
             await be.delete(rel)
             log.info("asset_file_removed", uri=row["uri"], storage=be.row.name)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             # запись реестра уже удалена — файл остаётся «сиротой», чинится руками
             log.warning("asset_file_delete_failed", uri=row["uri"], error=str(e))
     if removed:

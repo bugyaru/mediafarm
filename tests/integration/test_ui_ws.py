@@ -1,17 +1,13 @@
 """WS-мост: UPDATE job в БД → pg_notify → готовый HTML-фрагмент строки."""
 from __future__ import annotations
 
-import uuid
-
 import psycopg
 import pytest
-from sqlalchemy import text
+from mf_core import queue as q
+from mf_core.config import Settings, reset_settings_cache
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 from starlette.testclient import TestClient
-
-from mf_core import queue as q
-from mf_core.config import Settings, reset_settings_cache
 
 pytestmark = pytest.mark.integration
 

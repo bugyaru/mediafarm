@@ -4,14 +4,13 @@ import asyncio
 import uuid
 
 import pytest
+from mf_core.config import Settings
+from mf_core.media.presets import BUILTIN_PRESETS, validate_spec
+from mf_core.models import Preset, Storage, WatchFolder
+from mf_core.storage import StorageRegistry
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
-
-from mf_core.config import Settings
-from mf_core.media.presets import BUILTIN_PRESETS, snapshot, validate_spec
-from mf_core.models import Preset, Storage, WatchFolder
-from mf_core.storage import StorageRegistry
 from watcher.archiver import archive_pass
 from watcher.emitter import Emitter
 from watcher.scanner import FolderScanner
@@ -66,7 +65,7 @@ async def _scanner(sm, ind, ids, settings):
 
 
 async def test_stability_dedupe_and_job_creation(migrated_db, tmp_path):
-    sm, ind, outd, ids = await _seed(migrated_db, tmp_path)
+    sm, ind, _outd, ids = await _seed(migrated_db, tmp_path)
     s = Settings(db_dsn=migrated_db, scratch=str(tmp_path / "scr"))
     scanner, reg = await _scanner(sm, ind, ids, s)
 

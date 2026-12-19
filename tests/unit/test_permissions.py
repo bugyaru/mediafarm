@@ -8,7 +8,6 @@ import re
 from pathlib import Path
 
 import pytest
-
 from ui.permissions import PERMS, ROLE_RANK, has_perm
 
 UI = Path(__file__).resolve().parents[2] / "services" / "ui" / "ui"

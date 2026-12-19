@@ -8,15 +8,15 @@ import uuid
 import zlib
 from pathlib import Path
 
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
-
 from mf_core import db
 from mf_core.config import Settings, get_settings
 from mf_core.storage import StorageRegistry
 from mf_core.storage.local import LocalBackend
 from mf_core.telemetry import HealthState, get_logger, serve_observability, setup_logging
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
 from watcher import metrics as M
 from watcher.archiver import archive_pass
 from watcher.cleanup import cleanup_pass
@@ -90,7 +90,7 @@ class Watcher:
             while not self.stopping.is_set():
                 try:
                     await self._reconcile()
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     log.warning("reconcile_failed", error=str(e))
                 await asyncio.sleep(s.watcher_refresh_s)
         finally:
@@ -145,7 +145,7 @@ class Watcher:
                     log.info("folder_released", folder=row["name"])
         except asyncio.CancelledError:
             raise
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.warning("folder_owner_failed", folder=row["name"], error=str(e))
             self._retry_at[fid] = time.monotonic() + self.s.watcher_error_backoff_s
 
@@ -164,7 +164,7 @@ class Watcher:
                 wf = dict(fresh)
                 try:
                     be, _rel = self.registry.resolve(_folder_uri(wf))
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     log.warning("folder_storage_unresolved", folder=wf["name"], error=str(e))
                     await asyncio.sleep(s.watcher_error_backoff_s)
                     continue
@@ -192,7 +192,7 @@ class Watcher:
                     await scanner.tick()
                 except asyncio.CancelledError:
                     raise
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     log.warning("scan_tick_failed", folder=wf["name"], error=str(e))
                     await asyncio.sleep(s.watcher_error_backoff_s)
                     continue

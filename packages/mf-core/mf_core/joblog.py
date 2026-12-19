@@ -62,17 +62,15 @@ def normalize(
     if tool == "ytdlp":
         if text_.startswith("MF|") or _YT_PROGRESS.match(low):
             kind = "progress"
-    elif tool in ("ffmpeg", "ffmbc"):
+    elif (tool in ("ffmpeg", "ffmbc")
+          and (stream == "stdout" or _STATS_LINE.search(text_))):
         # -progress pipe:1 → stdout key=value; legacy-статистика → stderr frame=/time=
-        if stream == "stdout" or _STATS_LINE.search(text_):
-            kind = "progress"
+        kind = "progress"
 
     level = "info"
     if kind == "progress":
         level = "debug"
-    elif m := _FF_LEVEL.match(low):
-        level = _LEVEL_MAP.get(m.group(1).lower(), "info")
-    elif m := _YT_LEVEL.match(low):
+    elif (m := _FF_LEVEL.match(low)) or (m := _YT_LEVEL.match(low)):
         level = _LEVEL_MAP.get(m.group(1).lower(), "info")
     elif low.startswith("[debug]"):
         level = "debug"

@@ -2,7 +2,6 @@ import asyncio
 import uuid
 
 import pytest
-
 from mf_core.errors import CancelledByUser, PublishConflictError, StorageAuthError
 from mf_core.storage.base import StorageRow
 from mf_core.storage.local import LocalBackend
@@ -20,7 +19,7 @@ async def test_list_stat_recursive(tmp_path):
     (tmp_path / "y.mxf").write_bytes(b"y" * 20)
     be = make(tmp_path)
     flat = [e.path async for e in be.list()]
-    deep = sorted(e.path async for e in be.list(recursive=True))
+    deep = sorted([e.path async for e in be.list(recursive=True)])
     assert flat == ["y.mxf"]
     assert deep == ["a/x.mp4", "y.mxf"]
     st = await be.stat("a/x.mp4")
@@ -30,7 +29,9 @@ async def test_list_stat_recursive(tmp_path):
 async def test_upload_is_atomic_and_no_tmp_left(tmp_path):
     src = tmp_path / "src.bin"
     src.write_bytes(b"payload" * 1000)
-    be = make(tmp_path / "out" if (tmp_path / "out").mkdir() is None else tmp_path / "out")
+    out = tmp_path / "out"
+    out.mkdir()
+    be = make(out)
     entry = await be.upload(src, "pub/file.bin")
     assert entry.size == src.stat().st_size
     assert [e.path async for e in be.list(recursive=True)] == ["pub/file.bin"]

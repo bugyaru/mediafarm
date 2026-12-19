@@ -151,8 +151,11 @@ pydantic-settings): **имя env = `MF_` + имя поля в ВЕРХНЕМ р�
 | `MF_UI_OIDC_ISSUER` / `_CLIENT_ID` / `_CLIENT_SECRET` | — | OIDC/SSO; кнопка появляется при issuer+client_id; новые пользователи — роль `viewer`; подробное руководство — [OIDC.md](OIDC.md) |
 | `MF_UI_LEADER_LOCK_KEY` | `727001` | advisory lock control plane (лидер — одна реплика UI) |
 | `MF_UI_REAPER_INTERVAL_S` | `10` | период реapers'а просроченных lease |
+| `MF_UI_RETENTION_INTERVAL_S` | `21600` | период cleanup-прохода (6 ч; первый — сразу после выбора лидера) |
+| `MF_UI_LOGIN_RATE_IP_MAX` / `_IP_WINDOW_S` | `10` / `60` | лимит попыток входа с одного IP (скользящее окно; `0` — выключено) |
+| `MF_UI_LOGIN_RATE_USER_MAX` / `_USER_WINDOW_S` | `5` / `300` | лимит попыток на одно имя пользователя |
 | `MF_UI_SCHEDULE_SYNC_S` | `15` | подхват таблицы `schedule` |
-| `MF_UI_RETENTION_DAYS` | `90` | TTL задач/событий (cleanup 03:00) |
+| `MF_UI_RETENTION_DAYS` | `90` | TTL задач/событий (cleanup-проход control plane'а) |
 | `MF_UI_WS_MAX_CLIENTS` | `200` | одновременно `/ws/jobs` |
 | `MF_UI_LOG_PAGE_SIZE` | `500` | строк лога на кадр live-view |
 | `MF_UI_LOG_MAX_PAGE` | `5000` | максимум строк за REST-запрос |

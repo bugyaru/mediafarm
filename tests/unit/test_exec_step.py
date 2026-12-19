@@ -5,12 +5,17 @@ import time
 from pathlib import Path
 
 import pytest
-
 from mf_core.config import Settings
 from mf_core.errors import ConfigInvalidError
 from mf_core.media.execstep import (
-    app_command, build_ctx, check_allowed, find_output, render_argv, render_str,
-    split_cmd, uses_placeholder,
+    app_command,
+    build_ctx,
+    check_allowed,
+    find_output,
+    render_argv,
+    render_str,
+    split_cmd,
+    uses_placeholder,
 )
 from mf_core.media.proc import run_streaming
 from mf_core.schemas import PresetSpec
@@ -193,6 +198,7 @@ class _FakeCtx:
     def __init__(self, workdir, step, **over):
         import asyncio as _a
         from types import SimpleNamespace
+
         from mf_core.schemas import PresetSpec
         self.workdir, self.s = workdir, Settings()
         self.spec = PresetSpec(name="t", steps=[step])

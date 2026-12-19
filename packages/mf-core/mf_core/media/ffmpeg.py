@@ -7,7 +7,12 @@ from typing import Any
 from mf_core.config import Settings, get_settings
 from mf_core.errors import ConfigInvalidError
 from mf_core.media.args import (
-    audio_args, container_args, fit, input_resilience, loudnorm_filter, video_args,
+    audio_args,
+    container_args,
+    fit,
+    input_resilience,
+    loudnorm_filter,
+    video_args,
 )
 from mf_core.media.hwaccel import Hardware, HwDecision
 from mf_core.media.probe import MediaInfo
@@ -121,7 +126,7 @@ def build_thumbnail(
     s = settings or get_settings()
     h = -2
     if info.video and info.video.width:
-        h = max(2, int(round(width * info.video.height / info.video.width / 2)) * 2)
+        h = max(2, round(width * info.video.height / info.video.width / 2) * 2)
     return [
         s.ffmpeg_path, "-hide_banner", "-nostdin", "-loglevel", f"level+{s.media_loglevel}", "-y",
         *input_resilience(src, s), "-ss", f"{max(0.0, at_s):.3f}", "-i", src,

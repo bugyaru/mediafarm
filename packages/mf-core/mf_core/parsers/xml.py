@@ -48,7 +48,7 @@ class XmlParser:
         ns = opts.get("namespaces") or None
         try:
             root = ET.fromstring(await ctx.read_bytes())
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             raise ConfigInvalidError(f"{ctx.entry.uri}: битый XML ({e})") from e
 
         fields: dict[str, str] = opts.get("fields") or {}

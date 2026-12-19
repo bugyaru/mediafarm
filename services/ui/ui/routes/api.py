@@ -1,24 +1,33 @@
 from __future__ import annotations
 
 import datetime as dt
-import json
 import uuid
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
-from sqlalchemy import func, select, text
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from mf_core import queue as q
 from mf_core.errors import ConfigInvalidError, MFError
-from mf_core.telemetry import get_logger
 from mf_core.media.presets import BUILTIN_PRESETS, seed_presets, validate_spec
 from mf_core.models import (
-    Artifact, Asset, AuditLog, Job, JobEvent, JobStep, Preset, Schedule, Storage, WatchFolder, Worker,
+    Artifact,
+    Asset,
+    AuditLog,
+    Job,
+    JobEvent,
+    JobStep,
+    Preset,
+    Schedule,
+    Storage,
+    WatchFolder,
+    Worker,
 )
 from mf_core.parsers import available as parsers_available
 from mf_core.schemas import JobCreate, ScheduleIn, StorageIn, WatchFolderIn
+from mf_core.telemetry import get_logger
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from ui.deps import db_session, require_role
 from ui.services import audit, create_job, dry_run_folder, test_storage, validate_preset
 
@@ -180,7 +189,7 @@ async def list_presets(sess: AsyncSession = Depends(db_session), user=Depends(vi
 async def add_preset(payload: dict[str, Any] = Body(...),
                      sess: AsyncSession = Depends(db_session), user=Depends(op)):
     try:
-        spec = validate_spec(payload["spec"] if "spec" in payload else payload)
+        spec = validate_spec(payload.get("spec", payload))
     except (ConfigInvalidError, KeyError) as e:
         raise HTTPException(400, str(e)) from e
     obj = Preset(name=spec.name, version=spec.version, description=spec.description,
@@ -188,7 +197,7 @@ async def add_preset(payload: dict[str, Any] = Body(...),
     sess.add(obj)
     try:
         await sess.flush()
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         raise HTTPException(409, f"пресет {spec.name} v{spec.version} уже существует") from e
     await audit(sess, user.username, "preset_create", "preset", obj.id, {"name": spec.name})
     await sess.commit()
@@ -357,7 +366,7 @@ async def get_step_log(
 
     except Exception as e:
         log.error("log_read_failed", job_id=str(jid), step=step_name, error=str(e))
-        raise HTTPException(500, f"Ошибка чтения лога из хранилища: {e}")
+        raise HTTPException(500, f"Ошибка чтения лога из хранилища: {e}") from e
 
 # -------------------------------- schedules --------------------------------
 @router.get("/schedules")

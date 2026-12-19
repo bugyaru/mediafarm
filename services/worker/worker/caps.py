@@ -7,6 +7,7 @@ from mf_core.config import Settings, get_settings
 from mf_core.media.ffmbc import probe_caps
 from mf_core.media.hwaccel import Hardware, detect_hardware
 
+
 async def _version(cmd: list[str]) -> str | None:
     if not shutil.which(cmd[0]):
         return None

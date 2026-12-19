@@ -6,6 +6,7 @@ Backend реализует 6 примитивов: stat/list/exists/_reader/_wri
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import os
 import time
@@ -180,8 +181,12 @@ class Backend(ABC):
         part = Path(str(dst) + self.tmp_suffix)
 
         offset = 0
-        if resume and part.exists():
-            offset = part.stat().st_size
+        if resume:
+            try:
+                st = await asyncio.to_thread(part.stat)
+            except FileNotFoundError:
+                st = None
+            offset = st.st_size if st else 0
             if offset > entry.size:          # источник изменился/уменьшился — начинаем заново
                 offset = 0
         if offset and offset == entry.size:  # уже скачано целиком
@@ -189,6 +194,7 @@ class Backend(ABC):
             return TransferResult(str(dst), entry.size, offset, time.monotonic() - started)
 
         rep = Reporter(on_progress, direction="download", storage=self.row.name, path=path)
+        resumed = offset  # сколько уже было на диске (для TransferResult.resumed_from)
         mode = "ab" if offset else "wb"
         async with aiofiles.open(part, mode) as f:
             if offset:
@@ -207,7 +213,7 @@ class Backend(ABC):
             )
         os.replace(part, dst)
         await rep(offset, entry.size, force=True)
-        return TransferResult(str(dst), entry.size, offset, time.monotonic() - started)
+        return TransferResult(str(dst), entry.size, resumed, time.monotonic() - started)
 
     async def upload(
             self, src: str | Path, path: str, *, overwrite: bool = False,
@@ -244,10 +250,8 @@ class Backend(ABC):
             await self._writer(tmp, chunks(), size)
             await self._publish(tmp, path, overwrite)
         except BaseException:
-            try:
+            with contextlib.suppress(Exception):
                 await self.delete(tmp)
-            except Exception:  # noqa: BLE001
-                pass
             raise
         await rep(size, size, force=True)
         entry = await self.stat(path)

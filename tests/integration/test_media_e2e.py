@@ -4,7 +4,6 @@ from __future__ import annotations
 import shutil
 
 import pytest
-
 from mf_core.config import get_settings
 from mf_core.media.ffmpeg import build_transcode
 from mf_core.media.hwaccel import Hardware, detect_hardware

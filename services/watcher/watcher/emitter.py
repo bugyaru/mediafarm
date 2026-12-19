@@ -7,9 +7,6 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from mf_core import queue as q
 from mf_core.config import Settings
 from mf_core.errors import ConfigInvalidError
@@ -20,6 +17,8 @@ from mf_core.storage import StorageRegistry
 from mf_core.storage.template import build_context, render
 from mf_core.telemetry import get_logger
 from mf_core.util import asset_identity, job_idempotency_key
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 log = get_logger("mf.emitter")
 
@@ -81,7 +80,7 @@ class Emitter:
         })).first()
 
         if row:
-            asset_id, fresh = row[0], True
+            asset_id, _fresh = row[0], True
         else:
             existing = (await sess.execute(
                 text("SELECT id, state FROM asset WHERE identity_key=:k"), {"k": ik}
@@ -91,7 +90,6 @@ class Emitter:
             asset_id, state = existing[0], existing[1]
             if state != "new":
                 return EmitResult(asset_id, None, False, f"asset_state:{state}")
-            fresh = False
 
         # Применяем оверрайд publish-шага
         spec_db = spec.to_db()

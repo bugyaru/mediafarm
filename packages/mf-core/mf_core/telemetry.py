@@ -9,7 +9,12 @@ from typing import Any
 import orjson
 import structlog
 from prometheus_client import (
-    CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, REGISTRY, generate_latest,
+    CONTENT_TYPE_LATEST,
+    REGISTRY,
+    Counter,
+    Gauge,
+    Histogram,
+    generate_latest,
 )
 
 from mf_core.config import get_settings
@@ -103,7 +108,7 @@ async def serve_observability(port: int, state: HealthState) -> asyncio.Abstract
                 f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode() + body
             )
             await writer.drain()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.debug("obs_request_failed", error=str(e))
         finally:
             writer.close()

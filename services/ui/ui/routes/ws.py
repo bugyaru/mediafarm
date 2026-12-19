@@ -5,12 +5,10 @@ import contextlib
 import uuid
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from sqlalchemy import select
-
 from mf_core.db import get_sessionmaker
 from mf_core.models import Job
 from mf_core.telemetry import get_logger
-from ui.deps import render
+
 from ui.security import read_session_cookie
 
 log = get_logger("mf.ui.ws")
@@ -67,7 +65,7 @@ async def ws_jobs(ws: WebSocket):
                 await ws.send_text(html)
     except (WebSocketDisconnect, RuntimeError):
         pass
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log.debug("ws_closed", error=str(e))
     finally:
         bus.unsubscribe(queue)

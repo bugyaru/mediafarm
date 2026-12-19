@@ -1,19 +1,18 @@
 from __future__ import annotations
 
-import contextlib
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
-from starlette.middleware.sessions import SessionMiddleware
-
 from mf_core import db
 from mf_core.config import get_settings
 from mf_core.db import session_scope
 from mf_core.storage import StorageRegistry
 from mf_core.telemetry import get_logger, setup_logging
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from starlette.middleware.sessions import SessionMiddleware
+
 from ui.bus import PgEventBus
 from ui.deps import BASE_DIR
 from ui.scheduler import ControlPlane

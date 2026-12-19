@@ -7,7 +7,7 @@ from typing import Any
 from mf_core.errors import HWAccelError, LeaseLost
 from mf_core.schemas import StepSpec
 from mf_core.telemetry import HW_FALLBACK, STEP_DURATION, get_logger
-from mf_core.util import mask
+
 from worker.context import JobContext
 from worker.steps import HANDLERS
 
@@ -39,8 +39,9 @@ class Pipeline:
                 await ctx.flush_logs()
                 raise
             except Exception as e:
-                err = getattr(e, "as_dict", lambda: {"message": str(e)})()
-                ctx.log(f"шаг {step.id} упал: {err.get('message', e)}", "error")
+                as_dict = getattr(e, "as_dict", None)
+                err = as_dict() if callable(as_dict) else {"message": str(e)}
+                ctx.log(f"шаг {step.id} упал: {err.get('message', str(e))}", "error")
                 await ctx.flush_logs()
                 await ctx.step_finish(idx, "failed", error=err)
                 raise

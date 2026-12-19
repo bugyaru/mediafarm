@@ -1,7 +1,6 @@
 import pytest
-from pydantic import ValidationError
-
 from mf_core.schemas import JobCreate, PresetSpec, ScheduleIn
+from pydantic import ValidationError
 
 FFMBC_SPEC = {
     "name": "imx_d10", "version": 1,
@@ -69,8 +68,8 @@ def test_cron_validation():
 
 def test_cleanup_storage_requires_registry():
     import pytest
-    from pydantic import ValidationError
     from mf_core.schemas import PresetSpec
+    from pydantic import ValidationError
     with pytest.raises(ValidationError):
         PresetSpec(name="x", steps=[{"id": "probe"}], cleanup_storage=True)
     ok = PresetSpec(name="x", steps=[{"id": "probe"}],

@@ -7,11 +7,11 @@ from typing import Any
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.templating import Jinja2Templates
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from mf_core.config import Settings, get_settings
 from mf_core.db import get_sessionmaker
 from mf_core.models import AppUser
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from ui.permissions import PERMS, has_perm
 from ui.security import csrf_token, read_session_cookie, role_at_least
 

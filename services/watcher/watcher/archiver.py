@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import posixpath
 
-from sqlalchemy import text
-
 from mf_core.config import Settings
 from mf_core.errors import ConfigInvalidError
 from mf_core.storage import StorageRegistry
 from mf_core.telemetry import get_logger
+from sqlalchemy import text
+
 from watcher import metrics as M
 
 log = get_logger("mf.archive")
@@ -52,7 +52,7 @@ async def archive_pass(wf: dict, registry: StorageRegistry, sf, settings: Settin
                 await be.move(rel, target)
             else:
                 return 0
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.warning("archive_failed", uri=row["uri"], mode=mode, error=str(e))
             continue
         async with sf() as sess, sess.begin():

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import io
 import os
 import re
 import signal
@@ -19,7 +20,7 @@ import time
 from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 from mf_core.config import Settings, get_settings
 from mf_core.errors import CancelledByUser, StallError, classify_ffmpeg
@@ -190,14 +191,16 @@ async def run_media(
     last_snap: dict[str, Any] = {}
     speeds: list[float] = []
     written = 0
-    fh = open(log_file, "w", encoding="utf-8") if log_file else None  # noqa: SIM115
+    # cast: type checker не резолвит перегрузки open() сквозь to_thread
+    fh = cast("io.TextIOWrapper | None",
+              await asyncio.to_thread(open, log_file, "w", encoding="utf-8")) if log_file else None
 
     def emit_log(stream: str, line: str) -> None:
         if on_log is None:
             return
         try:
             on_log(stream, line)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.warning("log_sink_failed", error=str(e))
 
     proc = await asyncio.create_subprocess_exec(

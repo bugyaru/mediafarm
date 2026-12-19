@@ -296,7 +296,7 @@ def build_imx(
         maps = ["-map", "0:v:0"] + (["-map", "0:a:0"] if info.has_audio else [])
         order, muxer = ["-top", "1"], "mxf_d10"
 
-    cmd += list(step.extra_in) + ["-i", src] + maps
+    cmd += [*list(step.extra_in), "-i", src, *maps]
     cmd += [vflag, "mpeg2video", "-pix_fmt", "yuv422p", *prof,
             "-intra", "-flags", "+ildct+ilme", *order,
             "-s", std["size"], "-r", std["rate"], "-aspect", "4:3",
@@ -306,7 +306,7 @@ def build_imx(
         cmd += [aflag, "pcm_s16le", "-ar", "48000", "-ac", str(audio_channels)]
     else:
         cmd += ["-an"]
-    cmd += ["-f", muxer] + list(step.extra_out) + [dst]
+    cmd += ["-f", muxer, *list(step.extra_out), dst]
     return cmd
 
 

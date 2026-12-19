@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import codecs
 import contextlib
+import io
 import os
 import re
 import signal
@@ -18,6 +19,7 @@ import time
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
+from typing import cast
 
 from mf_core.config import Settings, get_settings
 from mf_core.errors import CancelledByUser, StallError
@@ -104,15 +106,18 @@ async def run_streaming(
     started = last_tick = time.monotonic()
     count = 0
     written = 0
-    fh = open(log_file, "w", encoding="utf-8") if log_file else None  # noqa: SIM115
-    out_fh = open(stdout_file, "wb") if stdout_file else None         # noqa: SIM115
+    # cast: type checker не резолвит перегрузки open() сквозь to_thread
+    fh = cast("io.TextIOWrapper | None",
+              await asyncio.to_thread(open, log_file, "w", encoding="utf-8")) if log_file else None
+    out_fh = cast("io.BufferedWriter | None",
+                  await asyncio.to_thread(open, stdout_file, "wb")) if stdout_file else None
 
     def emit(stream: str, line: str) -> None:
         nonlocal written
         if on_log is not None:
             try:
                 on_log(stream, line)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 log.warning("log_sink_failed", error=str(e))
         if fh:
             fh.write(line + "\n")

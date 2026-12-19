@@ -7,15 +7,13 @@ import uuid
 from fnmatch import fnmatch
 from typing import Any
 
-from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from mf_core import queue as q
-from mf_core.config import Settings
 from mf_core.errors import ConfigInvalidError
 from mf_core.media.presets import apply_overrides, load_preset, validate_spec
-from mf_core.models import Asset, AuditLog, Job, Preset, Storage, WatchFolder, Worker
-from mf_core.parsers import ParseContext, available as parsers_available, get as get_parser
+from mf_core.models import Asset, AuditLog, Preset, Storage, WatchFolder, Worker
+from mf_core.parsers import ParseContext
+from mf_core.parsers import available as parsers_available
+from mf_core.parsers import get as get_parser
 from mf_core.schemas import JobCreate, PresetSpec
 from mf_core.secrets import SecretResolver
 from mf_core.storage import StorageRegistry
@@ -23,6 +21,8 @@ from mf_core.storage.base import StorageRow
 from mf_core.storage.registry import BUILDERS
 from mf_core.storage.template import build_context, render
 from mf_core.telemetry import get_logger
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 log = get_logger("mf.ui.services")
 
@@ -116,7 +116,7 @@ async def test_storage(row: Storage, writable_probe: bool = True) -> dict[str, A
             result["writable"] = True
         result["latency_ms"] = round((time.monotonic() - started) * 1000, 1)
         result["ok"] = True
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         result.update({"ok": False, "error": f"{type(e).__name__}: {e}"})
     finally:
         await be.close()
@@ -139,9 +139,10 @@ async def validate_preset(sess: AsyncSession, raw: dict) -> dict[str, Any]:
     for step in spec.steps:
         if step.engine == "ffmbc":
             warnings.append("ffmbc: только CPU")
-        if step.id == "transcode" and step.video and not step.video.copy:
-            if step.video.codec.endswith("_nvenc") and encoders and step.video.codec not in encoders:
-                warnings.append(f"{step.video.codec} нет ни на одном воркере → fallback CPU")
+        if (step.id == "transcode" and step.video and not step.video.copy
+                and step.video.codec.endswith("_nvenc") and encoders
+                and step.video.codec not in encoders):
+            warnings.append(f"{step.video.codec} нет ни на одном воркере → fallback CPU")
         if step.scale and has_cuda and not cuda_filters:
             warnings.append("нет CUDA-фильтров: масштабирование на CPU")
     if spec.requires_gpu and rows and not has_cuda:
@@ -161,7 +162,7 @@ async def dry_run_folder(sess: AsyncSession, wf: WatchFolder, registry: StorageR
     async for e in be.list(rel, wf.recursive):
         if e.is_dir:
             continue
-        if any(fnmatch(e.name, p) or fnmatch(e.path, p) for p in exclude + ["*.part", ".*"]):
+        if any(fnmatch(e.name, p) or fnmatch(e.path, p) for p in [*exclude, "*.part", ".*"]):
             continue
         if not any(fnmatch(e.name, p) or fnmatch(e.path, p) for p in include):
             continue
@@ -172,7 +173,7 @@ async def dry_run_folder(sess: AsyncSession, wf: WatchFolder, registry: StorageR
                 for src in await get_parser(wf.parser_id).parse(ctx):
                     sources.append({"uri": src.uri, "kind": src.kind, "meta": src.meta,
                                     "preset": src.preset_name})
-            except Exception as ex:  # noqa: BLE001
+            except Exception as ex:
                 errors.append({"path": e.path, "error": str(ex)})
         else:
             sources.append({"uri": e.uri, "kind": "file", "meta": {}})

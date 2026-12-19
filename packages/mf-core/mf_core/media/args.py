@@ -12,7 +12,8 @@ X264_PRESET_MAP = {
 
 
 def even(n: float) -> int:
-    return max(2, int(round(n / 2)) * 2)
+    """Кратное 2 не меньше запрошенного (ceil): кодек требует чётности, дробить ниже ТЗ нельзя."""
+    return max(2, int(-(-n // 2)) * 2)
 
 
 def fit(src_w: int, src_h: int, spec: ScaleSpec) -> tuple[int, int, tuple[int, int] | None]:

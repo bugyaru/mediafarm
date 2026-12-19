@@ -5,9 +5,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import text
-
-from mf_core import parsers, queue as q
+from mf_core import parsers
+from mf_core import queue as q
 from mf_core.config import Settings
 from mf_core.errors import ConfigInvalidError, SourceInvalidError
 from mf_core.media.presets import apply_overrides, load_preset, validate_spec
@@ -16,6 +15,8 @@ from mf_core.parsers import ParseContext, SourceSpec
 from mf_core.schemas import PresetSpec
 from mf_core.storage.base import Backend, Entry
 from mf_core.telemetry import get_logger
+from sqlalchemy import text
+
 from watcher import metrics as M
 from watcher.emitter import Emitter
 from watcher.stability import StabilityTracker, match_globs
@@ -90,11 +91,11 @@ class FolderScanner:
                     await self._handle_entry(entry, preset, spec, st, parent_cache)
                 except SourceInvalidError:
                     st.errors += 1
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     st.errors += 1
                     log.warning("scan_entry_failed", folder=self.label, uri=entry.uri,
                                 error=str(e))
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             await self._save_error({"class": "storage", "message": str(e)})
             M.SCANS.labels(self.label, "storage_error").inc()
             st.errors += 1
@@ -143,7 +144,7 @@ class FolderScanner:
                            base_uri=self.be.row.base_uri)
         try:
             sources = await parser.parse(ctx)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             M.PARSE_ERRORS.labels(self.label, wf["parser_id"]).inc()
             st.errors += 1
             log.warning("parse_failed", folder=self.label, parser=wf["parser_id"],
@@ -159,7 +160,7 @@ class FolderScanner:
                     st.pending += 1
                     continue
                 await self._emit(src, preset, spec, st, parent_asset_id=parent_id, **meta)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 st.errors += 1
                 log.warning("child_emit_failed", folder=self.label, uri=src.uri, error=str(e))
         self._parsed[entry.uri] = fp
@@ -186,7 +187,7 @@ class FolderScanner:
             return True, {"fingerprint": src.identity or "url"}
         try:
             e = await be.stat(rel)
-        except Exception:  # noqa: BLE001
+        except Exception:
             return False, {}
         if not self.tracker.is_stable(src.uri, e.size, e.mtime):
             return False, {}

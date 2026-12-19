@@ -5,21 +5,20 @@ import asyncio
 import contextlib
 import datetime as dt
 import hashlib
-import json
 import uuid
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
-from sqlalchemy.pool import NullPool
-
-from mf_core import joblog, queue as q
+from mf_core import joblog
+from mf_core import queue as q
 from mf_core.config import Settings
 from mf_core.db import get_sessionmaker
 from mf_core.errors import ConfigInvalidError
 from mf_core.media.presets import load_preset, resolve_spec
 from mf_core.telemetry import LEASE_REAPED, QUEUE_DEPTH, get_logger
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
 
 log = get_logger("mf.ui.control")
 
@@ -68,7 +67,7 @@ class ControlPlane:
                             log.info("control_plane_leader_released")
                 except asyncio.CancelledError:
                     raise
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     self.leader = False
                     log.warning("control_plane_error", error=str(e))
                     await asyncio.sleep(10)
@@ -83,7 +82,13 @@ class ControlPlane:
         sched.add_job(self._metrics, "interval", seconds=15, id="metrics", max_instances=1)
         sched.add_job(self._sync_schedules, "interval", seconds=self.s.ui_schedule_sync_s,
                       id="sync", max_instances=1, next_run_time=dt.datetime.now(dt.UTC))
-        sched.add_job(self._retention, "cron", hour=3, id="retention", max_instances=1)
+        # retention — интервалом, а не cron(03:00): UI на стенде перезапускается когда
+        # угодно, cron-срабатывание «в 3 часа ночи» терялось и job_log не сокращался никогда.
+        # coalesce+misfire=None: пропущенные запуски сливаются в один; первый — сразу после
+        # получения лидерства, дальше раз в ui_retention_interval_s.
+        sched.add_job(self._retention, "interval", seconds=self.s.ui_retention_interval_s,
+                      id="retention", max_instances=1, coalesce=True, misfire_grace_time=None,
+                      next_run_time=dt.datetime.now(dt.UTC))
         sched.start()
         try:
             while not self._stopping.is_set():
@@ -152,7 +157,7 @@ class ControlPlane:
                 continue
             try:
                 trigger = CronTrigger.from_crontab(row["cron"], timezone=row["timezone"])
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 log.warning("bad_cron", schedule=row["name"], error=str(e))
                 continue
             sched.add_job(self._emit_schedule, trigger, args=[sid], id=sid,

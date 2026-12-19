@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-import asyncio
 import time
 import uuid
 
 import httpx
 import pytest
-
 from mf_core.storage.base import StorageRow
 from mf_core.storage.s3 import S3Backend
 
@@ -27,7 +25,7 @@ def minio_endpoint():
             try:
                 if httpx.get(f"{url}/minio/health/ready", timeout=2).status_code == 200:
                     break
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
             time.sleep(1)
         else:

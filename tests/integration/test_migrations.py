@@ -5,12 +5,11 @@ import uuid
 
 import asyncpg
 import pytest
+from mf_core.models import Asset, Job, Preset, Storage
+from mf_core.util import asset_identity
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-from mf_core.models import Asset, Job, Preset, Storage
-from mf_core.util import asset_identity
 
 pytestmark = pytest.mark.integration
 

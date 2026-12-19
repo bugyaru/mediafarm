@@ -69,7 +69,6 @@ BUILTIN_PRESETS: dict[str, dict[str, Any]] = {
     "imx50_pal_ffmbc": {
         "name": "imx50_pal_ffmbc", "version": 1, "requires_gpu": False, "cpu_cost": 2,
         "description": "IMX 50 Mbit/s PAL MXF OP1a (ffmbc). GPU не используется",
-        "selector": {"gpu": "nvidia"},
         "steps": [
             {"id": "acquire", "mode": "staged"},
             {"id": "probe", "engine": "ffmpeg"},
@@ -141,7 +140,10 @@ def apply_overrides(spec: dict, overrides: dict | None) -> dict:
     steps = {s["id"]: s for s in out.get("steps", [])}
     for step_id, patch in overrides.items():
         if step_id in steps:
-            steps[step_id] = deep_merge(steps[step_id], patch)
+            merged = deep_merge(steps[step_id], patch)
+            # замена по ссылке в локальном dict список не меняет — пересобираем out["steps"]
+            out["steps"] = [merged if s.get("id") == step_id else s for s in out["steps"]]
+            steps = {s["id"]: s for s in out["steps"]}
         else:
             out.setdefault("meta_overrides", {})[step_id] = patch
     return out

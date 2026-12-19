@@ -3,14 +3,12 @@ from __future__ import annotations
 import asyncio
 import shlex
 import time
-import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import text
-
-from mf_core import joblog, queue as q
+from mf_core import joblog
+from mf_core import queue as q
 from mf_core.config import Settings
 from mf_core.errors import LeaseLost
 from mf_core.media.hwaccel import Hardware
@@ -18,6 +16,8 @@ from mf_core.media.probe import MediaInfo
 from mf_core.schemas import PresetSpec
 from mf_core.storage import StorageRegistry
 from mf_core.telemetry import get_logger
+from sqlalchemy import text
+
 from worker.logsink import LogSink
 
 log = get_logger("mf.job")

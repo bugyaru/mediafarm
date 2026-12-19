@@ -1,6 +1,12 @@
 from mf_core.errors import (
-    ConfigInvalidError, HWAccelError, ResourceError, SourceInvalidError,
-    TransientNetworkError, classify, classify_ffmpeg, exp_backoff,
+    ConfigInvalidError,
+    HWAccelError,
+    ResourceError,
+    SourceInvalidError,
+    TransientNetworkError,
+    classify,
+    classify_ffmpeg,
+    exp_backoff,
 )
 
 

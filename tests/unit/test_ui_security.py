@@ -1,13 +1,17 @@
 import uuid
 
 import pytest
-
 from mf_core.config import Settings
 from mf_core.errors import ConfigInvalidError
 from mf_core.models import AppUser
 from ui.security import (
-    csrf_ok, csrf_token, hash_password, make_session_cookie, read_session_cookie,
-    role_at_least, verify_password,
+    csrf_ok,
+    csrf_token,
+    hash_password,
+    make_session_cookie,
+    read_session_cookie,
+    role_at_least,
+    verify_password,
 )
 
 

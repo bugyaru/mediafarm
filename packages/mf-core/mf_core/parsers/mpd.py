@@ -39,7 +39,7 @@ class MpdParser:
         raw = await ctx.read_bytes()
         try:
             root = ET.fromstring(raw)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             raise ConfigInvalidError(f"{ctx.entry.uri}: битый MPD ({e})") from e
         if _local(root.tag) != "MPD":
             raise ConfigInvalidError(f"{ctx.entry.uri}: корень не MPD")

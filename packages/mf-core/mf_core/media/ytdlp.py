@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -15,7 +14,11 @@ from typing import Any
 
 from mf_core.config import Settings, get_settings
 from mf_core.errors import (
-    ConfigInvalidError, MFError, SourceInvalidError, TransientNetworkError, classify,
+    ConfigInvalidError,
+    MFError,
+    SourceInvalidError,
+    TransientNetworkError,
+    classify,
 )
 from mf_core.media.proc import LogCB, run_streaming
 
@@ -64,7 +67,7 @@ def build_cmd(
         cmd += ["--live-from-start"]
     if max_duration_s:
         cmd += ["--download-sections", f"*0-{max_duration_s}"]
-    cmd += list(extra or []) + [url]
+    cmd += [*list(extra or []), url]
     return cmd
 
 def parse_progress(line: str) -> dict[str, Any] | None:

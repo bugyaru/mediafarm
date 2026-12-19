@@ -6,7 +6,6 @@ import contextlib
 
 import asyncpg
 import orjson
-
 from mf_core.telemetry import get_logger
 
 log = get_logger("mf.ui.bus")
@@ -60,7 +59,7 @@ class PgEventBus:
         def on_notify(_conn, _pid, _channel, payload: str) -> None:
             try:
                 evt = orjson.loads(payload)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 return
             for q in list(self._subs.get(channel, ())):
                 if q.full():
@@ -87,7 +86,7 @@ class PgEventBus:
                     await conn.execute("SELECT 1")     # keepalive / детект обрыва
             except asyncio.CancelledError:
                 raise
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.connected.clear()
                 log.warning("event_bus_disconnected", error=str(e), retry_in=backoff)
                 await asyncio.sleep(backoff)

@@ -1,8 +1,6 @@
 import uuid
-from pathlib import Path
 
 import pytest
-
 from mf_core.config import Settings
 from mf_core.errors import HWAccelError
 from mf_core.media.hwaccel import Hardware

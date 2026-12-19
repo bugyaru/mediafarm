@@ -14,7 +14,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
     for k in list(os.environ):
-        if k.startswith(("MF_", "MF_SECRET_")):
+        if k.startswith(("MF_", "MF_SECRET_")) and k != "MF_UPDATE_GOLDEN":
             monkeypatch.delenv(k, raising=False)
     from mf_core.config import reset_settings_cache
     from mf_core.secrets import clear_cache

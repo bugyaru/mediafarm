@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from pathlib import Path
 
 from mf_core.telemetry import get_logger
@@ -27,13 +28,11 @@ class LocalNotifier:
         outer = self
 
         class Handler(FileSystemEventHandler):
-            def on_any_event(self, event) -> None:  # noqa: ANN001
+            def on_any_event(self, event) -> None:
                 if getattr(event, "is_directory", False):
                     return
-                try:
+                with contextlib.suppress(RuntimeError):
                     outer._loop.call_soon_threadsafe(outer.event.set)
-                except RuntimeError:
-                    pass
 
         try:
             self._observer = Observer()
@@ -42,7 +41,7 @@ class LocalNotifier:
             self._observer.start()
             log.info("inotify_started", path=str(self.path))
             return True
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.warning("inotify_unavailable", path=str(self.path), error=str(e))
             self._observer = None
             return False
@@ -52,6 +51,6 @@ class LocalNotifier:
             try:
                 self._observer.stop()
                 self._observer.join(timeout=3)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
             self._observer = None

@@ -1,24 +1,38 @@
 from __future__ import annotations
 
-import json
+import contextlib
 import datetime as dt
+import json
 import time
 import uuid
 from html import escape
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from sqlalchemy import func, select, text, update as sa_update, delete as sa_delete
-from sqlalchemy.ext.asyncio import AsyncSession
 from mf_core import queue as q
 from mf_core.errors import ConfigInvalidError
 from mf_core.media.presets import BUILTIN_PRESETS, seed_presets, validate_spec
 from mf_core.models import (
-    AppUser, Artifact, Asset, Job, JobEvent, JobStep, Preset, Schedule, Storage, WatchFolder, Worker,
+    AppUser,
+    Artifact,
+    Asset,
+    Job,
+    JobEvent,
+    JobStep,
+    Preset,
+    Schedule,
+    Storage,
+    WatchFolder,
+    Worker,
 )
 from mf_core.schemas import JobCreate
 from mf_core.util import utcnow
-from ui.deps import current_user, db_session, parse_form, render, require_perm, templates
-from ui.security import create_user, hash_password
+from sqlalchemy import delete as sa_delete
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ui.deps import db_session, parse_form, render, require_perm, templates
+from ui.security import create_user
 from ui.services import audit, create_job, dry_run_folder, test_storage, validate_preset
 
 router = APIRouter()
@@ -190,7 +204,7 @@ async def storages_create(request: Request, sess: AsyncSession = Depends(db_sess
         await request.app.state.registry.refresh(sess)
     except HTTPException as e:
         return HTMLResponse(_st_flash("err", str(e.detail)))
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         await sess.rollback()
         return HTMLResponse(_st_flash("err", f"не удалось создать: {e}"))
     return HTMLResponse(await _st_table(request, sess, user)
@@ -207,7 +221,7 @@ async def storages_test(request: Request, sid: uuid.UUID, sess: AsyncSession = D
         result = await test_storage(obj)
         if not isinstance(result, dict):
             result = {"ok": bool(result)}
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         result = {"ok": False, "error": f"{type(e).__name__}: {e}"}
     result.setdefault("ok", False)
     result.setdefault("latency_ms", round((time.perf_counter() - t0) * 1000, 1))
@@ -242,7 +256,7 @@ async def storages_delete(request: Request, sid: uuid.UUID, sess: AsyncSession =
             await sess.commit()
             await request.app.state.registry.refresh(sess)
             _st_tests(request).pop(str(sid), None)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             await sess.rollback()
             return HTMLResponse(_st_flash("err", f"не удалось удалить «{name}»: {e}"))
     return HTMLResponse(await _st_table(request, sess, user)
@@ -335,7 +349,7 @@ async def folders_create(request: Request, sess: AsyncSession = Depends(db_sessi
         await sess.flush()
         await audit(sess, user.username, "folder_create", "watch_folder", obj.id, {"name": obj.name})
         await sess.commit()
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         return back(request, "/folders", err=str(e))
     return back(request, "/folders", msg="Папка добавлена")
 
@@ -366,7 +380,7 @@ async def folders_dry_run(request: Request, fid: uuid.UUID, sess: AsyncSession =
     await request.app.state.registry.ensure_fresh(sess)
     try:
         result = await dry_run_folder(sess, obj, request.app.state.registry, 20)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         result = {"error": str(e), "items": [], "sources": []}
     return render(request, "_dry_run.html", user, result=result, folder=obj)
 
@@ -437,7 +451,7 @@ async def presets_update(request: Request, pid: uuid.UUID, sess: AsyncSession = 
         await sess.flush()
         await audit(sess, user.username, action, "preset", obj.id, {"name": spec.name, "version": spec.version})
         await sess.commit()
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         return back(request, "/presets", err=f"Не сохранено: {e}")
     return back(request, "/presets", msg=f"Пресет «{spec.name}» v{spec.version} сохранён")
 
@@ -452,7 +466,7 @@ async def presets_create(request: Request, sess: AsyncSession = Depends(db_sessi
         await sess.flush()
         await audit(sess, user.username, "preset_create", "preset", obj.id, {"name": spec.name})
         await sess.commit()
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         return back(request, "/presets", err=str(e))
     return back(request, "/presets", msg="Пресет сохранён")
 
@@ -461,7 +475,7 @@ async def presets_validate(request: Request, sess: AsyncSession = Depends(db_ses
     form = await request.form()
     try:
         result = await validate_preset(sess, json.loads(form.get("spec") or "{}"))
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         result = {"ok": False, "error": str(e)}
     return render(request, "_preset_validation.html", user, result=result)
 
@@ -501,7 +515,7 @@ async def schedules_create(request: Request, sess: AsyncSession = Depends(db_ses
         await sess.flush()
         await audit(sess, user.username, "schedule_create", "schedule", obj.id, {"name": obj.name})
         await sess.commit()
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         return back(request, "/schedules", err=str(e))
     return back(request, "/schedules", msg="Расписание сохранено")
 
@@ -587,10 +601,10 @@ async def assets_page(request: Request, state: str = "", q: str = "", d_field: s
     try:
         if d_from:
             stmt = stmt.where(col >= dt.datetime.combine(
-                dt.date.fromisoformat(d_from), dt.time.min, tzinfo=dt.timezone.utc))
+                dt.date.fromisoformat(d_from), dt.time.min, tzinfo=dt.UTC))
         if d_to:
             stmt = stmt.where(col < dt.datetime.combine(
-                dt.date.fromisoformat(d_to), dt.time.min, tzinfo=dt.timezone.utc)
+                dt.date.fromisoformat(d_to), dt.time.min, tzinfo=dt.UTC)
                 + dt.timedelta(days=1))
     except ValueError:
         pass  # мусорные даты в query-строке — игнорируем фильтр, страницу не ломаем
@@ -646,7 +660,7 @@ async def assets_bulk_jobs(request: Request, sess: AsyncSession = Depends(db_ses
                     {"count": created, "preset": preset_name})
     try:
         await sess.commit()
-    except Exception as e:  # noqa: BLE001 — транзакция уже битая, откатываем и чистим session
+    except Exception as e:
         await sess.rollback()
         return back(request, url, err=f"Не удалось поставить задачи: {e}")
     parts = [f"Создано задач: {created}"] if created else []
@@ -669,10 +683,8 @@ async def assets_delete(request: Request, sess: AsyncSession = Depends(db_sessio
     url = _assets_url(**f)
     ids: list[uuid.UUID] = []
     for raw in form.getlist("asset_ids"):
-        try:
+        with contextlib.suppress(ValueError):
             ids.append(uuid.UUID(str(raw)))
-        except ValueError:
-            pass
     if not ids:
         return back(request, url, err="Не выбраны ассеты")
     if len(ids) > 2000:
@@ -699,7 +711,7 @@ async def users_create(request: Request, sess: AsyncSession = Depends(db_session
                                 form.get("role", "viewer"))
         await audit(sess, user.username, "user_create", "user", new.id, {"role": new.role})
         await sess.commit()
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         return back(request, "/users", err=str(e))
     return back(request, "/users", msg="Пользователь создан")
 

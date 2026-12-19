@@ -189,7 +189,7 @@ def _dump_log(on_log: LogCB | None, stream: str, payload: bytes | str) -> None:
         clean = line.rstrip("\r\n")
         try:
             on_log(stream, clean)
-        except Exception:  # noqa: BLE001
+        except Exception:
             return
 
 async def ffprobe(

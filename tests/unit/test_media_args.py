@@ -3,7 +3,6 @@ import os
 from pathlib import Path
 
 import pytest
-
 from mf_core.errors import ConfigInvalidError
 from mf_core.media.args import fit
 from mf_core.media.ffmbc import build_imx

@@ -4,12 +4,12 @@ import asyncio
 import uuid
 
 import pytest
+from mf_core import db
+from mf_core import queue as q
+from mf_core.config import Settings
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
-
-from mf_core import db, queue as q
-from mf_core.config import Settings, reset_settings_cache
 from worker.main import Worker
 from worker.pipeline import Pipeline
 

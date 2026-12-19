@@ -11,13 +11,13 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from mf_core import joblog
 from mf_core.db import get_sessionmaker
 from mf_core.models import Job
 from mf_core.telemetry import get_logger
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from ui.deps import db_session, require_role
 from ui.security import read_session_cookie
 
@@ -160,7 +160,7 @@ async def ws_job_logs(ws: WebSocket, jid: uuid.UUID):
                     break
     except (WebSocketDisconnect, RuntimeError):
         pass
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log.debug("ws_logs_closed", job_id=str(jid), error=str(e))
     finally:
         bus.unsubscribe(queue, "job_logs")

@@ -45,7 +45,17 @@ exclude = ["migrations/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "RUF"]
-ignore = ["E501", "B008", "RUF012"]
+ignore = [
+  "E501", "B008", "RUF012",
+  # проект на русском: кириллица в докстрингах/комментариях — не «похожий на латиницу» символ, а язык
+  "RUF001", "RUF002", "RUF003",
+  # timeout как параметр async-функции — наш осознанный API-стиль (watchdog/retry)
+  "ASYNC109",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# в тестах допустимы компактные однострочники, поллинг-ожидания контейнеров и блокирующие вызовы
+"tests/**" = ["E702", "ASYNC110", "ASYNC240"]
 
 [tool.mypy]
 python_version = "3.12"

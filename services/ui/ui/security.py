@@ -3,19 +3,18 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
-import uuid
 from typing import Any
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from mf_core.config import Settings
 from mf_core.errors import ConfigInvalidError
 from mf_core.models import AppUser
 from mf_core.telemetry import get_logger
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from ui.permissions import ROLE_RANK
 
 log = get_logger("mf.ui.auth")

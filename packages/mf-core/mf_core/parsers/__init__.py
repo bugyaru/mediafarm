@@ -102,7 +102,7 @@ def load_plugins() -> None:
             obj = ep.load()
             instance = obj() if isinstance(obj, type) else obj
             REGISTRY[getattr(instance, "id", ep.name)] = instance
-        except Exception:  # noqa: BLE001
+        except Exception:
             continue
 
 
@@ -141,4 +141,9 @@ def spec_from_row(
     )
 
 
-from mf_core.parsers import csv as _csv, json as _json, m3u8 as _m3u8, mpd as _mpd, xml as _xml  # noqa: E402,F401
+
+from mf_core.parsers import csv as _csv  # noqa: E402,F401
+from mf_core.parsers import json as _json  # noqa: E402,F401
+from mf_core.parsers import m3u8 as _m3u8  # noqa: E402,F401
+from mf_core.parsers import mpd as _mpd  # noqa: E402,F401
+from mf_core.parsers import xml as _xml  # noqa: E402,F401

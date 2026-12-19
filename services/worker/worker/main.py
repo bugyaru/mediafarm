@@ -7,19 +7,27 @@ import time
 import uuid
 from pathlib import Path
 
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import async_sessionmaker
-
-from mf_core import db, queue as q
+from mf_core import db
+from mf_core import queue as q
 from mf_core.config import Settings, get_settings
 from mf_core.errors import CancelledByUser, LeaseLost, classify, exp_backoff
 from mf_core.media.hwaccel import gpu_snapshot
 from mf_core.media.presets import load_preset, resolve_spec, snapshot, spec_from_job
 from mf_core.storage import StorageRegistry
 from mf_core.telemetry import (
-    JOB_DURATION, JOBS_TOTAL, WORKER_SLOTS, HealthState, bind_context, clear_context,
-    get_logger, serve_observability, setup_logging,
+    JOB_DURATION,
+    JOBS_TOTAL,
+    WORKER_SLOTS,
+    HealthState,
+    bind_context,
+    clear_context,
+    get_logger,
+    serve_observability,
+    setup_logging,
 )
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
 from worker import scratch
 from worker.caps import detect
 from worker.context import JobContext
@@ -66,7 +74,7 @@ class Worker:
     async def run(self) -> None:
         setup_logging()
         s = self.s
-        Path(s.scratch).mkdir(parents=True, exist_ok=True)
+        await asyncio.to_thread(Path(s.scratch).mkdir, parents=True, exist_ok=True)
         self._server = await serve_observability(s.metrics_port, self.state)
         self.hw, labels, caps = await detect(s)
         gpu_slots = s.effective_gpu_slots if self.hw.cuda else 0
@@ -138,7 +146,7 @@ class Worker:
                     WORKER_SLOTS.labels(kind, "used").set(getattr(self.slots, f"{kind}_used"))
                     WORKER_SLOTS.labels(kind, "total").set(getattr(self.slots, f"{kind}_total"))
                 scratch.gc(self.s, keep={str(j) for j in self.contexts})
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 log.warning("worker_heartbeat_failed", error=str(e))
 
     async def _job_heartbeat(self, ctx: JobContext) -> None:
@@ -152,7 +160,7 @@ class Worker:
             except LeaseLost:
                 ctx.lose_lease()
                 return
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 log.warning("job_heartbeat_failed", job_id=str(ctx.job.id), error=str(e))
                 if time.monotonic() - last_ok > self.s.lease_s / 2:
                     log.error("job_heartbeat_giving_up", job_id=str(ctx.job.id))
@@ -170,16 +178,16 @@ class Worker:
                 await asyncio.sleep(0.2)
                 continue
             gpu_free = self.slots.gpu_free
-            if self.hw is not None and self.hw.cuda and self.hw.gpus:
-                if max(g.free_mem_mb for g in self.hw.gpus) < s.gpu_min_free_mem_mb:
-                    gpu_free = 0
+            if (self.hw is not None and self.hw.cuda and self.hw.gpus
+                    and max(g.free_mem_mb for g in self.hw.gpus) < s.gpu_min_free_mem_mb):
+                gpu_free = 0
             try:
                 async with self.sf() as sess, sess.begin():
                     job = await q.claim(
                         sess, worker_id=s.worker_id, labels=self.hw.labels() if self.hw else {},
                         cpu_free=self.slots.cpu_free, gpu_free=gpu_free, lease_s=s.lease_s,
                     )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 log.warning("claim_failed", error=str(e))
                 await asyncio.sleep(s.idle_poll_s * 2)
                 continue
@@ -256,7 +264,7 @@ class Worker:
         except LeaseLost:
             JOBS_TOTAL.labels("requeued", "lease_lost").inc()
             log.warning("job_lease_lost", job_id=str(job.id))
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             await self._on_error(job, ctx, e)
         finally:
             if hb is not None:
@@ -350,7 +358,7 @@ class Worker:
                 entry = await be.upload(str(path), rel, overwrite=True)
                 uploaded[path.name] = entry.uri
             await self._link_step_logs(ctx, uploaded)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.warning("log_upload_failed", error=str(e))
         if not uploaded:
             return None, {}
@@ -377,7 +385,7 @@ class Worker:
         timeout = (min(60, self.s.drain_timeout_s) if self.s.on_sigterm == "requeue"
                    else self.s.drain_timeout_s)
         log.info("draining", tasks=len(self.tasks), timeout_s=timeout, mode=self.s.on_sigterm)
-        done, pending = await asyncio.wait(self.tasks, timeout=timeout)
+        _done, pending = await asyncio.wait(self.tasks, timeout=timeout)
         if pending:
             log.warning("drain_timeout_cancelling", pending=len(pending))
             for ctx in self.contexts.values():

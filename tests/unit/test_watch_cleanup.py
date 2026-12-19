@@ -6,7 +6,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "services" / "watcher"))
 
-from watcher.cleanup import resolve_cleanup  # noqa: E402
+from watcher.cleanup import resolve_cleanup
 
 
 def spec(reg=False, sto=False):

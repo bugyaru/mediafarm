@@ -149,7 +149,7 @@ class LogSink:
         try:
             async with self.sf() as sess, sess.begin():
                 await joblog.append(sess, rows)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.failed += len(rows)
             log.warning("job_log_flush_failed", job_id=str(self.job_id),
                         lines=len(rows), error=str(e))

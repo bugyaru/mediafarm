@@ -1,5 +1,4 @@
 import pytest
-
 from mf_core.errors import ConfigInvalidError
 from mf_core.secrets import SecretResolver
 from mf_core.util import asset_identity, job_idempotency_key, mask, parse_size

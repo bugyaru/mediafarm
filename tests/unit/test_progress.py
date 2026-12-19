@@ -2,7 +2,6 @@ import asyncio
 import sys
 
 import pytest
-
 from mf_core.errors import CancelledByUser, StallError
 from mf_core.media.progress import ProgressParser, run_media
 

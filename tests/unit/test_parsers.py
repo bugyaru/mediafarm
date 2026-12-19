@@ -1,7 +1,6 @@
 import uuid
 
 import pytest
-
 from mf_core.errors import ConfigInvalidError
 from mf_core.parsers import ParseContext, get
 from mf_core.storage.base import StorageRow

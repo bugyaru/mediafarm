@@ -3,11 +3,10 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from sqlalchemy.ext.asyncio import create_async_engine
-from sqlalchemy.pool import NullPool
-
 from mf_core.config import Settings
 from mf_core.queue import advisory_lock
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
 from watcher.main import folder_lock_key
 
 pytestmark = pytest.mark.integration

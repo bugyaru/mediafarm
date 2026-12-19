@@ -1,9 +1,12 @@
 import pytest
-
 from mf_core.errors import ConfigInvalidError
 from mf_core.media.hwaccel import Hardware
 from mf_core.media.presets import (
-    BUILTIN_PRESETS, apply_overrides, snapshot, spec_from_job, validate_against_hardware,
+    BUILTIN_PRESETS,
+    apply_overrides,
+    snapshot,
+    spec_from_job,
+    validate_against_hardware,
     validate_spec,
 )
 

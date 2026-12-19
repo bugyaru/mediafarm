@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import tempfile
 from collections.abc import AsyncIterator
@@ -21,7 +22,6 @@ import s3fs
 from mf_core.config import get_settings
 from mf_core.errors import SourceInvalidError, StorageError
 from mf_core.storage.base import Backend, Entry
-
 
 # Порог спулинга в память: файлы <= 64 MiB хранятся в bytearray, больше — в temp-файл.
 _SPILL_LIMIT = 64 * 1024 * 1024
@@ -91,7 +91,7 @@ class S3Backend(Backend):
                 res = fs.close()
                 if asyncio.iscoroutine(res):
                     await res
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
 
     async def close(self) -> None:
@@ -197,8 +197,9 @@ class S3Backend(Backend):
             else:
                 buf.extend(data)
                 if len(buf) > _SPILL_LIMIT:
-                    # Переполнение: спулим в temp-файл
-                    tmp_file = tempfile.NamedTemporaryFile(prefix="mf-s3-", suffix=".part", delete=False)
+                    # Переполнение: спулим в temp-файл (unlink — в finally этого метода)
+                    tmp_file = tempfile.NamedTemporaryFile(  # noqa: SIM115
+                        prefix="mf-s3-", suffix=".part", delete=False)
                     tmp_file.write(buf)
                     buf = bytearray()
                     spilled = True
@@ -216,10 +217,8 @@ class S3Backend(Backend):
             fs.invalidate_cache(key)
         finally:
             if tmp_file is not None:
-                try:
+                with contextlib.suppress(OSError):
                     os.unlink(tmp_file.name)
-                except OSError:
-                    pass
 
     async def _publish(self, tmp: str, final: str, overwrite: bool) -> None:
         """В S3 нет rename, поэтому используем copy + delete."""
@@ -248,10 +247,8 @@ class S3Backend(Backend):
     async def delete(self, path: str) -> None:
         key = self._key(path)
         async def op(fs):
-            try:
+            with contextlib.suppress(FileNotFoundError):
                 await fs._rm_file(key)
-            except FileNotFoundError:
-                pass
             fs.invalidate_cache(key)
         await self._with_fs(op)
 

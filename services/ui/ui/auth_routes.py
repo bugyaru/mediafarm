@@ -5,15 +5,18 @@ import secrets
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from mf_core.config import Settings
 from mf_core.models import AppUser
 from mf_core.telemetry import get_logger
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ui import login_rate
 from ui.deps import current_user, db_session, render, settings_dep
 from ui.security import (
-    authenticate, create_user, make_session_cookie, read_session_cookie,
+    authenticate,
+    create_user,
+    make_session_cookie,
 )
 from ui.services import audit
 
@@ -52,15 +55,27 @@ def get_settings_safe(request: Request) -> Settings:
 async def login(request: Request, username: str = Form(...), password: str = Form(...),
                 next_url: str = Form("/"), sess: AsyncSession = Depends(db_session),
                 s: Settings = Depends(settings_dep)):
+    ip = request.client.host if request.client else None
+    allowed, retry = login_rate.check(s, ip=ip, username=username)
+    if not allowed:
+        await audit(sess, username, "login_rate_limited", ip=ip)
+        await sess.commit()
+        log.warning("login_rate_limited", user=username, ip=ip, retry_s=int(retry))
+        resp = render(request, "login.html",
+                      err=f"Слишком много попыток входа. Повторите через {int(retry)} с.",
+                      oidc=bool(s.ui_oidc_issuer))
+        resp.status_code = 429
+        resp.headers["Retry-After"] = str(int(retry))
+        return resp
     user = await authenticate(sess, username, password)
     if user is None:
-        await audit(sess, username, "login_failed", ip=request.client.host if request.client else None)
+        await audit(sess, username, "login_failed", ip=ip)
         await sess.commit()
         return render(request, "login.html", err="Неверный логин или пароль",
                       oidc=bool(s.ui_oidc_issuer))
+    login_rate.clear(ip=ip, username=username)   # успех — сбрасываем счётчики неудач
     user.last_login_at = dt.datetime.now(dt.UTC)
-    await audit(sess, user.username, "login", "user", str(user.id),
-                ip=request.client.host if request.client else None)
+    await audit(sess, user.username, "login", "user", str(user.id), ip=ip)
     await sess.commit()
     return _login_response(user, s, next_url)
 

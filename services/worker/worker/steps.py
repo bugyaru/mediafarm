@@ -4,7 +4,6 @@ import asyncio
 import dataclasses
 import hashlib
 import json
-import shutil
 import time
 from pathlib import Path
 from typing import Any
@@ -12,30 +11,42 @@ from urllib.parse import urlsplit
 
 import aiofiles
 import httpx
-from sqlalchemy import text
-
 from mf_core.errors import (
-    ConfigInvalidError, ExecFailedError, HWAccelError, PublishConflictError, ResourceError,
+    ConfigInvalidError,
+    ExecFailedError,
+    HWAccelError,
     SourceInvalidError,
 )
 from mf_core.media import ytdlp
 from mf_core.media.execstep import (
-    MEDIA_TOOLS, app_command, build_ctx, check_allowed, find_output, render_argv,
-    render_str, split_cmd, uses_placeholder,
+    MEDIA_TOOLS,
+    app_command,
+    build_ctx,
+    check_allowed,
+    find_output,
+    render_argv,
+    render_str,
+    split_cmd,
+    uses_placeholder,
 )
 from mf_core.media.ffmbc import build_ffmbc_generic, build_imx
 from mf_core.media.ffmpeg import (
-    build_loudnorm_pass1, build_thumbnail, build_transcode, parse_loudnorm,
+    build_loudnorm_pass1,
+    build_thumbnail,
+    build_transcode,
+    parse_loudnorm,
 )
 from mf_core.media.probe import detect_interlace, ffprobe
-from mf_core.media.progress import run_media
 from mf_core.media.proc import run_streaming
+from mf_core.media.progress import run_media
 from mf_core.media.verify import verify_output
 from mf_core.models import Artifact
 from mf_core.schemas import StepSpec
 from mf_core.storage.local import LocalBackend
 from mf_core.storage.template import build_context, render
 from mf_core.telemetry import TRANSFER_BYTES, get_logger
+from sqlalchemy import text
+
 from worker import scratch
 from worker.context import JobContext
 from worker.egress import check_url
@@ -59,35 +70,45 @@ async def _sha256(path: Path) -> str:
             h.update(chunk)
     return h.hexdigest()
 
+def _file_size(p: Path) -> int:
+    try:
+        return p.stat().st_size
+    except OSError:
+        return 0
+
+
 async def _http_download(ctx: JobContext, url: str, dst: Path) -> Path:
     part = Path(str(dst) + ctx.s.storage_tmp_suffix)
-    offset = part.stat().st_size if part.exists() else 0
+    offset = await asyncio.to_thread(_file_size, part)
     headers = {"Range": f"bytes={offset}-"} if offset else {}
     ctx.log(f"HTTP GET {url} (resume с {offset} байт)", tool="worker")
     timeout = httpx.Timeout(30.0, read=120.0, connect=15.0)
-    async with httpx.AsyncClient(follow_redirects=True, timeout=timeout) as client:
-        async with client.stream("GET", url, headers=headers) as r:
-            if offset and r.status_code == 200:
-                offset = 0                       # сервер проигнорировал Range
-            r.raise_for_status()
-            total = int(r.headers.get("content-length") or 0) + offset
-            ctx.log(f"HTTP {r.status_code} · content-length={total or '?'} · {r.url}",
-                    tool="worker")
-            scratch.ensure_space(ctx.s, ctx.workdir, total)
-            mode = "ab" if offset else "wb"
-            async with aiofiles.open(part, mode) as f:
-                done = offset
-                async for chunk in r.aiter_bytes(ctx.s.storage_chunk_mb * 1024 * 1024):
-                    ctx.check_cancel()
-                    await f.write(chunk)
-                    done += len(chunk)
-                    ctx.on_progress({"bytes": done, "total": total or None})
-                await f.flush()
-    if total and part.stat().st_size != total:
-        raise SourceInvalidError(f"HTTP: размер не совпал {part.stat().st_size} != {total}")
-    part.replace(dst)
-    TRANSFER_BYTES.labels("download", "http").inc(part.stat().st_size)
-    ctx.log(f"HTTP скачано {part.stat().st_size} байт → {dst}", tool="worker")
+    async with (
+        httpx.AsyncClient(follow_redirects=True, timeout=timeout) as client,
+        client.stream("GET", url, headers=headers) as r,
+    ):
+        if offset and r.status_code == 200:
+            offset = 0                       # сервер проигнорировал Range
+        r.raise_for_status()
+        total = int(r.headers.get("content-length") or 0) + offset
+        ctx.log(f"HTTP {r.status_code} · content-length={total or '?'} · {r.url}",
+                tool="worker")
+        scratch.ensure_space(ctx.s, ctx.workdir, total)
+        mode = "ab" if offset else "wb"
+        async with aiofiles.open(part, mode) as f:
+            done = offset
+            async for chunk in r.aiter_bytes(ctx.s.storage_chunk_mb * 1024 * 1024):
+                ctx.check_cancel()
+                await f.write(chunk)
+                done += len(chunk)
+                ctx.on_progress({"bytes": done, "total": total or None})
+            await f.flush()
+    size = await asyncio.to_thread(_file_size, part)
+    if total and size != total:
+        raise SourceInvalidError(f"HTTP: размер не совпал {size} != {total}")
+    await asyncio.to_thread(part.replace, dst)
+    TRANSFER_BYTES.labels("download", "http").inc(size)   # размер берём до replace: part уже переименован
+    ctx.log(f"HTTP скачано {size} байт → {dst}", tool="worker")
     return dst
 
 # --------------------------------- acquire ---------------------------------
@@ -116,7 +137,7 @@ async def acquire(step: StepSpec, ctx: JobContext) -> dict[str, Any]:
                 format_selector=extra.get("format"), playlist=bool(extra.get("playlist")),
             )
             ctx.input, ctx.input_local, ctx.yt_info = res.path, True, res.info
-            size = Path(res.path).stat().st_size
+            size = await asyncio.to_thread(_file_size, Path(res.path))
             TRANSFER_BYTES.labels("download", "ytdlp").inc(size)
             ctx.log(f"yt-dlp готов за {res.elapsed_s} c: {res.path} ({size} байт)", tool="ytdlp")
             return {"input": res.path, "local": True, "source": "ytdlp",
@@ -288,7 +309,7 @@ async def verify(step: StepSpec, ctx: JobContext) -> dict[str, Any]:
 # ---------------------------------- publish --------------------------------
 async def publish(step: StepSpec, ctx: JobContext) -> dict[str, Any]:
     src_path = (_result_out(ctx)).get("path") or (_result_out(ctx)).get("input")
-    if not src_path or not Path(src_path).is_file():
+    if not src_path or not await asyncio.to_thread(Path(src_path).is_file):
         raise ConfigInvalidError("publish: локальный результат не найден")
 
     override = ctx.job.params.get("output") or {}

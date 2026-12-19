@@ -5,12 +5,8 @@ import uuid
 import pytest
 from asgi_lifespan import LifespanManager
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
-
 from mf_core import db
-from mf_core.config import Settings, reset_settings_cache
+from mf_core.config import reset_settings_cache
 
 pytestmark = pytest.mark.integration
 

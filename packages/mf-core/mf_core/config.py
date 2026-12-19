@@ -114,6 +114,11 @@ class Settings(BaseSettings):
     ui_port: int = 8080
     ui_session_cookie: str = "mf_session"
     ui_session_ttl_s: int = 86_400
+    # rate-limit POST /login: 0 = выключено (см. ui/login_rate.py)
+    ui_login_rate_ip_max: int = 10        # попыток с одного IP
+    ui_login_rate_ip_window_s: int = 60   # за это время
+    ui_login_rate_user_max: int = 5       # попыток на одно имя
+    ui_login_rate_user_window_s: int = 300
     ui_leader_lock_key: int = 727_001
     ui_oidc_issuer: str | None = None
     ui_oidc_client_id: str | None = None
@@ -124,6 +129,8 @@ class Settings(BaseSettings):
     ui_base_url: str = "http://localhost:8080"
     ui_retention_days: int = 90
     ui_reaper_interval_s: int = 10
+    ui_retention_interval_s: int = 21_600     # purge job_log/job_event/job/audit: раз в 6 ч,
+                                              # первый проход — сразу после выбора лидера
     ui_schedule_sync_s: int = 15
     ui_ws_max_clients: int = 200
     ui_log_page_size: int = 500         # строк в одном кадре лога

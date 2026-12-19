@@ -13,7 +13,6 @@ import os
 import uuid
 
 import pytest
-
 from mf_core.storage.base import StorageRow
 from mf_core.storage.ftp import FtpBackend
 from mf_core.storage.smb import SmbBackend

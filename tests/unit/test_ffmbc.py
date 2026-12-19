@@ -6,15 +6,20 @@ import sys
 import textwrap
 
 import pytest
-
 from mf_core.config import Settings
 from mf_core.errors import ConfigInvalidError
 from mf_core.media.ffmbc import (
-    FfmbcCaps, build_ffmbc_generic, build_imx, global_args, loglevel_args, probe_caps, reset_cache,
+    FfmbcCaps,
+    build_ffmbc_generic,
+    build_imx,
+    global_args,
+    loglevel_args,
+    probe_caps,
+    reset_cache,
 )
+from mf_core.media.probe import MediaInfo
 from mf_core.media.proc import iter_lines
 from mf_core.media.progress import StatsParser
-from mf_core.media.probe import MediaInfo
 from mf_core.schemas import StepSpec
 
 AUDIO = MediaInfo.from_json("in.mxf", {"format": {"duration": "10"}, "streams": [
@@ -31,12 +36,7 @@ FORBIDDEN = ("-hide_banner", "-nostdin", "-nostats", "-progress", "-c:v", "-c:a"
              "level+info", "-b:v", "-b:a", "-profile:v", "-profile", "-top", "-map", "-loglevel")
 
 # Проверенная вручную рабочая строка на ffmbc git-2020-07-19-9b215d9 (PAL IMX50, стерео).
-REFERENCE = (
-    "/usr/local/bin/ffmbc -v 2 -y -i /scratch/jobs/J/input.MOV -vcodec mpeg2video "
-    "-pix_fmt yuv422p -intra -flags +ildct+ilme -tff -s 720x608 -r 25 -aspect 4:3 "
-    "-b 50M -minrate 50M -maxrate 50M -bufsize 2000k -g 1 -qmin 1 -qmax 12 "
-    "-lmin 0 -lmax 0 -acodec pcm_s16le -ar 48000 -ac 2 -f mxf /scratch/jobs/J/output.mxf"
-).split()
+REFERENCE = ["/usr/local/bin/ffmbc", "-v", "2", "-y", "-i", "/scratch/jobs/J/input.MOV", "-vcodec", "mpeg2video", "-pix_fmt", "yuv422p", "-intra", "-flags", "+ildct+ilme", "-tff", "-s", "720x608", "-r", "25", "-aspect", "4:3", "-b", "50M", "-minrate", "50M", "-maxrate", "50M", "-bufsize", "2000k", "-g", "1", "-qmin", "1", "-qmax", "12", "-lmin", "0", "-lmax", "0", "-acodec", "pcm_s16le", "-ar", "48000", "-ac", "2", "-f", "mxf", "/scratch/jobs/J/output.mxf"]
 
 
 def test_imx_matches_verified_invocation():

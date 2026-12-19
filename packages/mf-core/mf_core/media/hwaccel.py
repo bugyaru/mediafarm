@@ -36,16 +36,17 @@ def parse_filters(text: str) -> set[str]:
 
 
 def parse_hwaccels(text: str) -> set[str]:
+    """`ffmpeg -hwaccels`: после заголовка методы идут без отступов, до пустой строки/конца."""
     out: set[str] = set()
     started = False
     for line in text.splitlines():
-        if "Hardware acceleration methods" in line:
-            started = True
+        if not started:
+            started = "Hardware acceleration methods" in line
             continue
-        if started and line.strip() and not line.startswith(" "):
+        s = line.strip()
+        if not s:
             break
-        if started and line.strip():
-            out.add(line.strip())
+        out.add(s)
     return out
 
 
@@ -197,7 +198,7 @@ def _nvml_sync() -> tuple[list[GpuInfo], str | None]:
     driver = pynvml.nvmlSystemGetDriverVersion()
     try:
         cuda_ver = str(pynvml.nvmlSystemGetCudaDriverVersion_v2())
-    except Exception:  # noqa: BLE001
+    except Exception:
         cuda_ver = None
     gpus: list[GpuInfo] = []
     for i in range(pynvml.nvmlDeviceGetCount()):
@@ -207,10 +208,10 @@ def _nvml_sync() -> tuple[list[GpuInfo], str | None]:
         if isinstance(name, bytes):
             name = name.decode()
 
-        def safe(fn, default=None):
+        def safe(fn, default=None, dev=h):  # dev=h — связываем дефолт-аргументом (B023)
             try:
-                return fn(h)
-            except Exception:  # noqa: BLE001
+                return fn(dev)
+            except Exception:
                 return default
 
         enc = safe(pynvml.nvmlDeviceGetEncoderUtilization)
@@ -248,7 +249,7 @@ async def detect_hardware(settings: Settings | None = None) -> Hardware:
     if s.kind == "cuda":
         try:
             hw.gpus, hw.driver = await asyncio.to_thread(_nvml_sync)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.warning("nvml_unavailable", error=str(e))
     hw.cuda = bool(hw.gpus) and bool(hw.nvenc) and "cuda" in hw.hwaccels
     if s.kind == "cuda" and not hw.cuda:
@@ -265,7 +266,7 @@ async def gpu_snapshot(hw: Hardware) -> list[dict[str, Any]]:
         return []
     try:
         gpus, _ = await asyncio.to_thread(_nvml_sync)
-    except Exception:  # noqa: BLE001
+    except Exception:
         return [g.as_dict() for g in hw.gpus]
     hw.gpus = gpus
     for g in gpus:

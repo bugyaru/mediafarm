@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from urllib.parse import unquote, urlsplit
 
 import aioftp
@@ -55,10 +55,8 @@ class FtpBackend(Backend):
                     )
                 yield client
             finally:
-                try:
+                with suppress(Exception):
                     await client.quit()
-                except Exception:  # noqa: BLE001
-                    pass
 
     def _path(self, path: str) -> str:
         return "/" + "/".join(p for p in (self.prefix, path.strip("/")) if p)
@@ -118,18 +116,15 @@ class FtpBackend(Backend):
                     yield data
 
     async def _writer(self, path: str, chunks: AsyncIterator[bytes], size: int | None) -> None:
-        async with self._conn() as c:
-            async with c.put_stream(self._path(path)) as stream:
-                async for data in chunks:
-                    await stream.write(data)
+        async with self._conn() as c, c.put_stream(self._path(path)) as stream:
+            async for data in chunks:
+                await stream.write(data)
 
     async def _publish(self, tmp: str, final: str, overwrite: bool) -> None:
         async with self._conn() as c:
             if overwrite:
-                try:
+                with suppress(aioftp.StatusCodeError):
                     await c.remove_file(self._path(final))
-                except aioftp.StatusCodeError:
-                    pass
             try:
                 await c.rename(self._path(tmp), self._path(final))
             except aioftp.StatusCodeError as e:
@@ -137,10 +132,8 @@ class FtpBackend(Backend):
 
     async def delete(self, path: str) -> None:
         async with self._conn() as c:
-            try:
+            with suppress(aioftp.StatusCodeError):
                 await c.remove_file(self._path(path))
-            except aioftp.StatusCodeError:
-                pass
 
     async def mkdirs(self, path: str) -> None:
         async with self._conn() as c:

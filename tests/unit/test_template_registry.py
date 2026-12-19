@@ -1,7 +1,6 @@
 import uuid
 
 import pytest
-
 from mf_core.errors import ConfigInvalidError
 from mf_core.storage.base import StorageRow
 from mf_core.storage.registry import StorageRegistry, _norm, parse_uri
