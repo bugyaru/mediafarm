@@ -1,47 +1,67 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "mf.fullname" . }}-worker-cpu
+  name: {{ include "mf.fullname" . }}-cpu
+  labels: {{- include "mf.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cpu
 spec:
   replicas: {{ .Values.workerCpu.replicas }}
   strategy: {type: RollingUpdate, rollingUpdate: {maxSurge: 0, maxUnavailable: 1}}
   selector:
     matchLabels:
-      {{- include "mf.selector" . | nindent 6 }}
-      app.kubernetes.io/component: worker-cpu
+      {{- include "mf.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: cpu
   template:
     metadata:
       labels:
-        {{- include "mf.selector" . | nindent 8 }}
-        app.kubernetes.io/component: worker-cpu
+        {{- include "mf.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: cpu
+      annotations:
+        {{- include "mf.podAnnotations" (dict "root" . "extra" .Values.workerCpu.podAnnotations) | nindent 8 }}
     spec:
-      terminationGracePeriodSeconds: 1800
+      {{- include "mf.imagePullSecrets" . | nindent 6 }}
+      terminationGracePeriodSeconds: {{ .Values.workerCpu.terminationGraceSeconds }}
       securityContext: {runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001}
+      {{- include "mf.scheduling" .Values.workerCpu | nindent 6 }}
       containers:
         - name: worker
-          image: "{{ .Values.image.registry }}/worker:{{ .Values.image.tag }}-cpu"
+          image: {{ include "mf.image" (dict "root" . "key" "workerCpu") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports: [{name: metrics, containerPort: {{ .Values.workerCpu.metricsPort }}}]
-          envFrom:
-            - configMapRef: {name: {{ include "mf.fullname" . }}-config}
-            - secretRef: {name: {{ include "mf.secretName" . }}}
+          envFrom: {{- include "mf.envFrom" . | nindent 12 }}
           env:
             - {name: MF_ROLE, value: worker}
-            - {name: MF_KIND, value: cpu}
+            - {name: MF_KIND, value: "cpu"}
             - {name: MF_CPU_SLOTS, value: {{ .Values.workerCpu.cpuSlots | quote }}}
             - {name: MF_GPU_SLOTS, value: "0"}
             - {name: MF_ON_SIGTERM, value: {{ .Values.workerCpu.onSigterm | quote }}}
             - {name: MF_SCRATCH, value: /scratch}
             - {name: MF_METRICS_PORT, value: {{ .Values.workerCpu.metricsPort | quote }}}
-            - name: MF_WORKER_ID
-              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - {name: MF_WORKER_ID, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
             - name: MF_DB_DSN
               valueFrom: {secretKeyRef: {name: {{ include "mf.secretName" . }}, key: db-dsn}}
-          volumeMounts: [{name: scratch, mountPath: /scratch}]
+            - name: MF_UI_INTERNAL_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ include "mf.secretName" . }}, key: internal-token}}
+          # /metrics поднимается после регистрации heartbeat — годится за readiness
+          readinessProbe: {tcpSocket: {port: metrics}, initialDelaySeconds: 5, periodSeconds: 15}
+          volumeMounts:
+            - {name: scratch, mountPath: /scratch}
+            - {name: tmp, mountPath: /tmp}
           resources: {{- toYaml .Values.workerCpu.resources | nindent 12 }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: ["ALL"]}
+          {{- if .Values.workerCpu.preStopDrain }}
+          lifecycle:
+            preStop:
+              exec:
+                # до SIGTERM ставим sentinel .draining: рестарт этого пода не начнёт брать
+                # задачи, пока предыдущий экземпляр ещё доdrain'ивается
+                command: ["python", "-c", "import worker.drain as d; d.mark_draining()"]
+          {{- end }}
       volumes:
         - name: scratch
           emptyDir: {sizeLimit: {{ .Values.workerCpu.scratchSize }}}
+        - name: tmp
+          emptyDir: {}

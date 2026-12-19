@@ -93,7 +93,9 @@ flowchart LR
 Исполнитель. Регистрация `worker` (id=hostname, kind cpu/cuda, слоты), heartbeat раз в
 `MF_HEARTBEAT_S`; состояние онлайн-офлайн определяет reaper по молчанию heartbeat.
 
-- **Цикл**: свободен слот (CPU/GPU-семафоры `MF_CPU_SLOTS`/`MF_GPU_SLOTS`; для CUDA дополнительно
+- **Цикл**: свободен слот (CPU/GPU-семафоры `MF_CPU_SLOTS`/`MF_GPU_SLOTS`; GPU-сессии задачи
+  учитываются только при `requires_gpu=true` — CPU-задача с `gpu_sessions>0` в наследии пресета
+  слоты не занимает и не возвращается в очередь; для CUDA дополнительно
   лимит NVENC-сессий `MF_NVENC_SESSION_LIMIT` и свободная память `MF_GPU_MIN_FREE_MEM_MB`) →
   `claim` (SKIP LOCKED, `gpu_free`, lease `MF_LEASE_S=60`) → pipeline → `heartbeat`/`complete`/`retry`;
   `idle_poll_s` — пауза пустого цикла; при стопе — graceful cancel и `on_sigterm=drain`
@@ -125,7 +127,7 @@ flowchart LR
 |---|---|
 | `storage` | имя, kind (local/nfs/smb/s3/ftp), `base_uri`, `mount_path`, `options` json, `secret_ref`, `read_only`, `enabled` |
 | `preset` | `name` (ун. с version), `version`, `spec` json, enabled; на него ссылаются job/watch_folder |
-| `watch_folder` | storage_id, `path`, recursive, include/exclude, poll/stability, ready_marker, parser, `preset_id`, `job_template`, `archive_mode/path`, concurrency_key/max, enabled, `scan_requested_at` |
+| `watch_folder` | storage_id, `path`, recursive, include/exclude, poll/stability, ready_marker, parser, `preset_id`, `job_template`, `archive_mode/path`, `output_storage_id` (FK `storage`, SET NULL — куда публиковать результат по умолчанию) + `output_path` (шаблон пути), concurrency_key/max, enabled, `scan_requested_at` |
 | `asset` | `identity_key` (ун.) = hash(storage_id, uri, fingerprint); `uri` — обычный индекс; watch_folder_id, kind, size, mtime, `state`: new→planned→processing→done / failed / broken / skipped, meta json, discovered_at |
 | `job` | kind (transcode/capture/fetch/probe), `state` (queued/running/succeeded/failed/cancelled; `retry_scheduled` — резерв CHECK-констрейнта, код его не выставляет), priority 0–1000, asset_id/url/input_uri, `preset_id+version`, snapshot `spec` json, params, attempts/max_attempts, `run_after`, `lease_expires_at`, worker_id, progress json, error json `{class,code,message,retryable}`, timestamps |
 | `job_step` | job_id, idx, id(name), status, started/finished, log_uri (в хранилище), cmdline/metrics/error |
@@ -246,7 +248,8 @@ live-обновления — `WS /ws/jobs?state=` (NOTIFY job_events → coales
 ## 5. Наблюдаемость
 
 - Prometheus: UI `/metrics`; worker :9100, watcher :9101 (`MF_METRICS_PORT`) — метрики очередей,
-  слотов, сканов, длительностей шагов.
+  слотов, сканов, длительностей шагов. Полный справочник имён/лейблов и пороги для алертов —
+  [Metrics.md](Metrics.md).
 - Логи: structlog JSON (`MF_LOG_FORMAT`), уровни `MF_LOG_LEVEL`; построчные логи инструментов —
   в UI (live) и `…/logs/raw`.
 - Здоровье: `/healthz` (процесс), `/readyz` (БД+bus), worker-healthcheck (compose/k8s probes).

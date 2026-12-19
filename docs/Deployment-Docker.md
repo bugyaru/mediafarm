@@ -38,6 +38,11 @@ chmod 600 .env
 Пароль администратора UI — `MF_UI_BOOTSTRAP_PASSWORD` (применяется только при **пустой** таблице
 пользователей; иначе UI генерирует пароль и пишет его в лог: `docker logs mediafarm-ui-1 | grep -i admin`).
 
+Корпоративный единый вход (SSO) включается здесь же — три **опциональные** строки
+`MF_UI_OIDC_ISSUER` / `MF_UI_OIDC_CLIENT_ID` / `MF_UI_OIDC_CLIENT_SECRET`
+(не заданы — SSO выключен, вход только по паролю). Настройка провайдера, проверка и
+диагностика — [OIDC.md](OIDC.md).
+
 > ⚠️ Файл создавайте скриптом/редактором на диске, не «перепечатами из чата»: длинные имена
 > переменных в переписке могут быть замаскированы, и в файл попадёт битый `${MF_U...}`.
 > После любого правочного скрипта проверяйте: `docker compose -f docker/docker-compose.yml config --quiet`.
@@ -102,6 +107,22 @@ docker buildx build --platform linux/amd64 --load -t mediafarm/media-base:cpu-de
   -f docker/media-base.Dockerfile --target cpu --build-arg INSTALL_FFMBC=1 .
 docker buildx build --platform linux/amd64 --load -t mediafarm/media-base:cuda-dev \
   -f docker/media-base.Dockerfile --target cuda --build-arg INSTALL_FFMBC=1 .
+```
+
+Если скачивание ffmpeg/yt-dlp из GitHub внутри сборки падает (прокси, QEMU-эмуляция,
+таймауты сети) — есть **офлайн-вариант**: `docker/media-base.offline.Dockerfile`. Артефакты
+скачиваются на хосте в `docker/vendor/` (не в git), сборка только копирует их в слои:
+
+```bash
+curl -fL -o docker/vendor/ffmpeg.tar.xz \
+  https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz
+curl -fL -o docker/vendor/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp \
+  && chmod +x docker/vendor/yt-dlp
+docker buildx build --platform linux/amd64 --load -t mediafarm/media-base:cpu-dev \
+  -f docker/media-base.offline.Dockerfile --target cpu --build-arg INSTALL_FFMBC=1 .
+```
+
+```bash
 
 # --- Конечные сервисы (быстрые: COPY исходников поверх баз) ---
 docker buildx build --platform linux/amd64 --load -t mediafarm/ui:dev \

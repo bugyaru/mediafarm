@@ -31,6 +31,18 @@ def test_gpu_gating():
     assert s.can_fit(1, 0, False)
 
 
+def test_cpu_job_with_gpu_sessions_fits_cpu_worker():
+    """Регресс: CPU-задача с gpu_sessions>0 (наследие пресета) зацикливала воркер —
+    claim проходил, can_fit отказывал, задача бесконечно возвращалась в очередь."""
+    s = Slots(cpu_total=4, gpu_total=0)
+    assert s.can_fit(cpu_cost=2, gpu_sessions=1, requires_gpu=False)
+    j = job(cpu=2, gpu=1, requires_gpu=False)
+    s.reserve(j)
+    assert s.gpu_used == 0 and s.cpu_used == 2   # CPU-задача не занимает GPU-слоты
+    s.release(j)
+    assert s.gpu_used == 0 and s.cpu_used == 0
+
+
 def test_release_never_negative():
     s = Slots(4, 1)
     j = job()

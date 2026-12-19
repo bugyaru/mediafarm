@@ -24,6 +24,8 @@
 | [Deployment-Docker.md](Deployment-Docker.md) | локальный стек: `.env`, конвейер сборки образов, up, обновление кода, ловушки |
 | [Deployment-Kubernetes.md](Deployment-Kubernetes.md) | helm-чарт: values, секреты, миграции-Job, KEDA/GPU, диагностика |
 | [Security.md](Security.md) | роли/RBAC, сессии/CSRF, обращение с секретами, internal API, exec/egress, чек-лист |
+| [OIDC.md](OIDC.md) | подключение корпоративного входа (SSO/OIDC): настройка IdP, переменные, compose/k8s, авто-регистрация viewers, диагностика, ограничения |
+| [Metrics.md](Metrics.md) | справочник Prometheus-метрик (`mf_*`): кто что пишет, лейблы, готовые PromQL-алерты |
 | [API.md](API.md) | REST + WebSocket: curl-аутентификация, все эндпоинты, internal контракт, примеры сценариев |
 | [RUNBOOK.md](RUNBOOK.md) | эксплуатация: деплой, миграции, ротация секретов, потеря пароля, очередь, бэкап, инциденты |
 | [Development.md](Development.md) | dev-окружение, структура репо, рабочий цикл, полная сборка образов, тесты, соглашения |

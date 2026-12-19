@@ -66,3 +66,17 @@ def test_cron_validation():
     assert ScheduleIn(name="s", cron="*/15 * * * *", job_template={}).cron
     with pytest.raises(ValidationError):
         ScheduleIn(name="s", cron="every day", job_template={})
+
+def test_cleanup_storage_requires_registry():
+    import pytest
+    from pydantic import ValidationError
+    from mf_core.schemas import PresetSpec
+    with pytest.raises(ValidationError):
+        PresetSpec(name="x", steps=[{"id": "probe"}], cleanup_storage=True)
+    ok = PresetSpec(name="x", steps=[{"id": "probe"}],
+                    cleanup_registry=True, cleanup_storage=True)
+    assert ok.to_db()["cleanup_registry"] is True
+    assert ok.to_db()["cleanup_storage"] is True
+    # по умолчанию оба выключены и попадают в снапшот явно
+    d = PresetSpec(name="x", steps=[{"id": "probe"}]).to_db()
+    assert d["cleanup_registry"] is False and d["cleanup_storage"] is False

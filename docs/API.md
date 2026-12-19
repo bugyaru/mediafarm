@@ -212,7 +212,7 @@ curl -sb jar -H "X-CSRF-Token: $TOK" -H 'Content-Type: application/json' -X POST
 
 ```bash
 curl -sb jar "$BASE/api/v1/audit?limit=50" | jq '.[].action' | sort | uniq -c
-curl -s $BASE/metrics | grep mediafarm_
+curl -s $BASE/metrics | grep '^mf_'          # справочник метрик: Metrics.md
 ```
 
 ## 5. Соглашения и ошибки
@@ -226,7 +226,69 @@ curl -s $BASE/metrics | grep mediafarm_
 - Итоги bulk-операций UI-форм (`/assets/bulk-jobs`, `/jobs`) приходят flash-плашкой
   («Создано задач: N, уже в очереди: M»), а не телом JSON — для автоматизации юзайте `/api/v1`.
 
-## 6. См. также
+## 6. Страницы UI (SSR-роуты) — вне контракта
+
+Всё вышеперечисленное — **публичный контракт**: `/api/v1/*`, `/internal/v1/*`, WS.
+Роуты ниже обслуживают только HTML/htmx-страницы веб-интерфейса: они защищены той же
+сессией и CSRF-заголовком `X-CSRF-Token`, но **не стабилизированы** — переименовываются
+и меняют поведение без объявления (для автоматизации всегда используйте `/api/v1/*`).
+Права в таблице — требуемое разрешение роли (см. UI.md раздел 2).
+
+| Метод | Путь | Право | Назначение |
+|---|---|---|---|
+| GET | `/` | page.dashboard | дашборд |
+| GET | `/partials/stats` | page.dashboard | HTMX-фрагмет статистики |
+| GET | `/login`, `POST /login` | публично | форма входа (пароль или SSO) |
+| POST | `/logout` | сессия | локальный выход (см. OIDC.md §7) |
+| GET | `/auth/oidc`, `/auth/oidc/callback` | публично | вход через SSO (OIDC.md) |
+| GET | `/jobs`, `/jobs/{jid}` | page.jobs | очередь/карточка задачи |
+| POST | `/jobs` | job.create | ручная постановка задачи (форма) |
+| POST | `/jobs/{jid}/retry` | job.retry | повтор failed/cancelled |
+| POST | `/jobs/{jid}/cancel` | job.cancel | отмена |
+| GET | `/assets` | page.assets | таблица ассетов |
+| POST | `/assets/bulk-jobs` | asset.enqueue | массовая постановка по выделению |
+| POST | `/assets/delete` | asset.delete | массовое удаление ассетов |
+| GET | `/storages` | page.storages | список хранилищ |
+| GET | `/storages/{sid}/row` | page.storages | HTMX-строка карточки |
+| POST | `/storages` | storage.manage | создать хранилище |
+| GET/POST | `/storages/{sid}/edit` | storage.manage | форма/сохранение правки |
+| POST | `/storages/{sid}/test` | storage.manage | проверка доступности («Тест») |
+| POST | `/storages/{sid}/toggle` | storage.manage | вкл/выкл |
+| POST | `/storages/{sid}/delete` | storage.delete | удалить |
+| GET | `/folders` | page.folders | папки наблюдения |
+| POST | `/folders` | folder.manage | создать папку |
+| POST | `/folders/{fid}/scan` | folder.manage | «Scan now» |
+| GET | `/folders/{fid}/dry-run` | folder.manage | «Dry-run» (без записи) |
+| POST | `/folders/{fid}/toggle` | folder.manage | вкл/выкл |
+| POST | `/folders/{fid}/delete` | folder.delete | удалить |
+| GET | `/presets` | page.presets | пресеты |
+| GET | `/presets/builder/new` | preset.manage | конструктор: новый пресет (partial) |
+| GET | `/presets/{pid}/builder` | preset.manage | конструктор: редактирование (partial) |
+| POST | `/presets` | preset.manage | создать (из конструктора или JSON-формы) |
+| POST | `/presets/{pid}/update` | preset.manage | сохранить правку / fork «как новый» |
+| POST | `/presets/validate` | preset.manage | «Проверить» без сохранения |
+| POST | `/presets/seed` | preset.seed | загрузить встроенные пресеты |
+| POST | `/presets/{pid}/toggle` | preset.manage | вкл/выкл |
+| POST | `/presets/{pid}/delete` | preset.delete | удалить |
+| GET | `/schedules` | page.schedules | расписания |
+| POST | `/schedules` | schedule.manage | создать |
+| POST | `/schedules/{sid}/toggle` | schedule.manage | вкл/выкл |
+| POST | `/schedules/{sid}/delete` | schedule.delete | удалить |
+| GET | `/workers` | page.workers | воркеры |
+| POST | `/workers/{wid}/drain` | worker.drain | плановый дренаж |
+| POST | `/workers/{wid}/delete` | worker.remove | удалить строку воркера |
+| POST | `/workers/delete-offline` | worker.remove | «удалить все offline» |
+| GET | `/users` | user.manage | пользователи (admin) |
+| POST | `/users` | user.manage | создать/сменить пароль |
+| POST | `/users/{uid}/toggle` | user.manage | активность вкл/выкл |
+| POST | `/users/{uid}/delete` | user.manage | удалить |
+
+Все POST — только с валидной сессией **и** `X-CSRF-Token` (см. §1; исключение —
+`/login`/`/logout` и `/internal/v1/*`). Ответы — PRG-редиректы с flash-плашкой
+`?msg=`/`?err=`; итог bulk-операций в JSON не отдаётся (для автоматизации — `/api/v1`).
+
+## 7. См. также
 
 [UI.md](UI.md) (страницы/формы) · [Configuration.md](Configuration.md) ·
+[Metrics.md](Metrics.md) (справочник `mf_*` метрик) ·
 [Presets.md](Presets.md) · [Security.md](Security.md)

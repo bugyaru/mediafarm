@@ -122,6 +122,9 @@ class PresetSpec(BaseModel):
     cpu_cost: int = 1
     max_attempts: int = 3
     timeout_s: int | None = None
+    # Очистка обработанных ассетов (папка может переопределить оба флага)
+    cleanup_registry: bool = False   # удалять запись из реестра после успешной задачи
+    cleanup_storage: bool = False    # удалять файл из хранилища (только после реестра)
     steps: list[StepSpec]
 
     @model_validator(mode="after")
@@ -134,6 +137,10 @@ class PresetSpec(BaseModel):
             raise ValueError("preset: id шагов должны быть уникальны")
         if "publish" in bases and not {"acquire", "transcode", "exec"} & set(bases):
             raise ValueError("preset: publish требует acquire, transcode или exec")
+        if self.cleanup_storage and not self.cleanup_registry:
+            raise ValueError(
+                "preset: cleanup_storage доступен только вместе с cleanup_registry "
+                "(файл удаляется только после удаления записи из реестра)")
         engines = {s.engine for s in self.steps if s.engine}
         # ffmbc/yt-dlp не умеют CUDA — GPU-требование снимаем автоматически
         if engines and not (engines & GPU_ENGINES):

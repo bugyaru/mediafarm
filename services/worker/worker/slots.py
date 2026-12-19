@@ -23,20 +23,27 @@ class Slots:
     def can_fit(self, cpu_cost: int, gpu_sessions: int, requires_gpu: bool) -> bool:
         if cpu_cost > self.cpu_free:
             return False
-        if requires_gpu and self.gpu_free <= 0:
+        if not requires_gpu:
+            # CPU-задача не занимает GPU-слоты, даже если в пресете gpu_sessions > 0
+            return True
+        if self.gpu_free <= 0:
             return False
         return gpu_sessions <= self.gpu_free
 
     def has_free(self) -> bool:
         return self.cpu_free > 0
 
+    @staticmethod
+    def _gpu_use(job: ClaimedJob) -> int:
+        return job.gpu_sessions if job.requires_gpu else 0
+
     def reserve(self, job: ClaimedJob) -> None:
         self.cpu_used += job.cpu_cost
-        self.gpu_used += job.gpu_sessions
+        self.gpu_used += self._gpu_use(job)
 
     def release(self, job: ClaimedJob) -> None:
         self.cpu_used = max(0, self.cpu_used - job.cpu_cost)
-        self.gpu_used = max(0, self.gpu_used - job.gpu_sessions)
+        self.gpu_used = max(0, self.gpu_used - self._gpu_use(job))
 
     def snapshot(self) -> dict[str, int]:
         return {"cpu_total": self.cpu_total, "cpu_used": self.cpu_used,

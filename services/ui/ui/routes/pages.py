@@ -311,10 +311,14 @@ async def folders_page(request: Request, sess: AsyncSession = Depends(db_session
 
 @router.post("/folders")
 async def folders_create(request: Request, sess: AsyncSession = Depends(db_session), user=Depends(require_perm("folder.manage"))):
-    data = parse_form(await request.form(),
+    form = await request.form()
+    data = parse_form(form,
                       json_fields=("include", "exclude", "parser_opts", "job_template"),
                       int_fields=("poll_interval_s", "stability_s", "max_concurrency"),
                       bool_fields=("recursive", "enabled"))
+    # очистка ассетов: три-стейт select ('' = наследовать из пресета)
+    for k in ("cleanup_registry", "cleanup_storage"):
+        data[k] = {"": None, "1": True, "0": False}.get((form.get(k) or "").strip())
     try:
         if data.get("storage_id"):
             data["storage_id"] = uuid.UUID(data["storage_id"])

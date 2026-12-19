@@ -19,6 +19,7 @@ from mf_core.storage.local import LocalBackend
 from mf_core.telemetry import HealthState, get_logger, serve_observability, setup_logging
 from watcher import metrics as M
 from watcher.archiver import archive_pass
+from watcher.cleanup import cleanup_pass
 from watcher.emitter import Emitter
 from watcher.notify import LocalNotifier
 from watcher.scanner import FolderScanner
@@ -30,6 +31,7 @@ SELECT w.id, w.name, w.storage_id, w.path, w.recursive, w.enabled, w.poll_interv
        w.stability_s, w.include, w.exclude, w.ready_marker, w.parser_id, w.parser_opts,
        w.preset_id, w.job_template, w.concurrency_key, w.max_concurrency,
        w.archive_mode, w.archive_path, w.output_storage_id, w.output_path,
+       w.cleanup_registry, w.cleanup_storage,
        s.base_uri AS storage_base_uri, o.name AS output_storage_name
 FROM watch_folder w
 JOIN storage s ON s.id = w.storage_id
@@ -152,6 +154,7 @@ class Watcher:
         event = asyncio.Event()
         notifier: LocalNotifier | None = None
         last_archive = 0.0
+        last_cleanup = 0.0
         try:
             while not self.stopping.is_set():
                 async with self.sf() as sess:
@@ -199,6 +202,11 @@ class Watcher:
                     last_archive = now
                     with contextlib.suppress(Exception):
                         await archive_pass(wf, self.registry, self.sf, s)
+                now = time.monotonic()
+                if now - last_cleanup >= s.watcher_archive_interval_s:
+                    last_cleanup = now
+                    with contextlib.suppress(Exception):
+                        await cleanup_pass(wf, self.registry, self.sf, s)
 
                 event.clear()
                 interval = max(5, int(wf["poll_interval_s"]))

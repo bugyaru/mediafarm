@@ -42,8 +42,10 @@ UI и API; несоответствие → 403 («нужна роль …»), �
 
 ### 2.3 OIDC (SSO)
 
-`MF_UI_OIDC_ISSUER` + `CLIENT_ID` → кнопка на `/login`; authlib, `nonce` в серверной сессии,
-`sub` → `app_user.external_id`, первый вход создаёт viewer-аккаунт.
+`MF_UI_OIDC_ISSUER` + `MF_UI_OIDC_CLIENT_ID` → кнопка «Войти через SSO» на `/login`;
+authlib, authorization code, `state`/`nonce` в серверной сессии, `sub` → `app_user.external_id`,
+первый вход автоматически создаёт аккаунт в минимальной роли `viewer`. Полное руководство
+(настройка IdP, compose/k8s, диагностика, ограничения) — **[OIDC.md](OIDC.md)**.
 
 ### 2.4 Bootstrap админа
 

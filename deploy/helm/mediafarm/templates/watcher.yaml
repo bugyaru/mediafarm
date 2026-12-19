@@ -2,28 +2,37 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ include "mf.fullname" . }}-watcher
+  labels: {{- include "mf.labels" . | nindent 4 }}
+    app.kubernetes.io/component: watcher
 spec:
   replicas: {{ .Values.watcher.replicas }}
   selector:
     matchLabels:
-      {{- include "mf.selector" . | nindent 6 }}
+      {{- include "mf.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: watcher
   template:
     metadata:
       labels:
-        {{- include "mf.selector" . | nindent 8 }}
+        {{- include "mf.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: watcher
+      annotations:
+        {{- include "mf.podAnnotations" (dict "root" . "extra" .Values.watcher.podAnnotations) | nindent 8 }}
     spec:
+      {{- include "mf.imagePullSecrets" . | nindent 6 }}
+      {{- include "mf.scheduling" .Values.watcher | nindent 6 }}
       containers:
         - name: watcher
-          image: {{ include "mf.image" (dict "root" . "name" "watcher") }}
+          image: {{ include "mf.image" (dict "root" . "key" "watcher") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports: [{name: metrics, containerPort: {{ .Values.watcher.metricsPort }}}]
-          envFrom:
-            - configMapRef: {name: {{ include "mf.fullname" . }}-config}
-            - secretRef: {name: {{ include "mf.secretName" . }}}
+          envFrom: {{- include "mf.envFrom" . | nindent 12 }}
           env:
             - {name: MF_ROLE, value: watcher}
             - {name: MF_METRICS_PORT, value: {{ .Values.watcher.metricsPort | quote }}}
             - name: MF_DB_DSN
               valueFrom: {secretKeyRef: {name: {{ include "mf.secretName" . }}, key: db-dsn}}
+            - name: MF_UI_INTERNAL_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ include "mf.secretName" . }}, key: internal-token}}
+          # у watcher нет http-Healthz на app-порту: проверка — метрики отвечают
+          readinessProbe: {tcpSocket: {port: metrics}, periodSeconds: 15}
           resources: {{- toYaml .Values.watcher.resources | nindent 12 }}

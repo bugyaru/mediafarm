@@ -3,6 +3,7 @@ apiVersion: keda.sh/v1alpha1
 kind: TriggerAuthentication
 metadata:
   name: {{ include "mf.fullname" . }}-pg
+  labels: {{- include "mf.labels" . | nindent 4 }}
 spec:
   secretTargetRef:
     - parameter: connection
@@ -12,34 +13,36 @@ spec:
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
 metadata:
-  name: {{ include "mf.fullname" . }}-worker-cpu
+  name: {{ include "mf.fullname" . }}-cpu
+  labels: {{- include "mf.labels" . | nindent 4 }}
 spec:
-  scaleTargetRef: {name: {{ include "mf.fullname" . }}-worker-cpu}
+  scaleTargetRef: {name: {{ include "mf.fullname" . }}-cpu}
   minReplicaCount: {{ .Values.keda.minReplicas }}
   maxReplicaCount: {{ .Values.keda.maxReplicas }}
-  cooldownPeriod: 300
+  cooldownPeriod: {{ .Values.keda.cooldownPeriod }}
   triggers:
     - type: postgresql
       metadata:
         query: "SELECT count(*) FROM job WHERE state='queued' AND NOT requires_gpu"
         targetQueryValue: {{ .Values.keda.targetQueuePerReplica | quote }}
       authenticationRef: {name: {{ include "mf.fullname" . }}-pg}
-  {{- if .Values.workerCuda.enabled }}
+{{- if .Values.workerCuda.enabled }}
 ---
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
 metadata:
-  name: {{ include "mf.fullname" . }}-worker-cuda
+  name: {{ include "mf.fullname" . }}-cuda
+  labels: {{- include "mf.labels" . | nindent 4 }}
 spec:
-  scaleTargetRef: {name: {{ include "mf.fullname" . }}-worker-cuda}
+  scaleTargetRef: {name: {{ include "mf.fullname" . }}-cuda}
   minReplicaCount: 0
   maxReplicaCount: {{ .Values.keda.maxReplicas }}
-  cooldownPeriod: 600
+  cooldownPeriod: {{ .Values.keda.cudaCooldownPeriod }}
   triggers:
     - type: postgresql
       metadata:
         query: "SELECT count(*) FROM job WHERE state='queued' AND requires_gpu"
         targetQueryValue: "2"
       authenticationRef: {name: {{ include "mf.fullname" . }}-pg}
-  {{- end }}
-  {{- end }}
+{{- end }}
+{{- end }}

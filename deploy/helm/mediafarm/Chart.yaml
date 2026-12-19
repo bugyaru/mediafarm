@@ -1,6 +1,15 @@
 apiVersion: v2
 name: mediafarm
-description: Media conversion & media asset management platform
+description: MediaFarm — медиаконвертация и медиатека (UI + watcher + workers) внутри вашего Kubernetes
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: "0.1.0"
+keywords:
+  - media
+  - transcode
+  - ffmpeg
+home: https://github.com/bugyaru/mediafarm
+sources:
+  - https://github.com/bugyaru/mediafarm
+maintainers:
+  - name: kantorbv

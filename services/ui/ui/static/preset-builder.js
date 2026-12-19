@@ -56,6 +56,7 @@ function presetBuilder(cfg) {
     p: {
       name: "", version: "1", description: "",
       requires_gpu: false, gpu_sessions: "1", cpu_cost: "1", max_attempts: "3", timeout_s: "",
+      cleanup_registry: false, cleanup_storage: false,
       selector: "", steps: [pbStep("probe"), pbStep("transcode"), pbStep("publish")],
     },
 
@@ -69,7 +70,7 @@ function presetBuilder(cfg) {
         pub.path = pub.path || "{yyyy}/{mm}/{asset.stem}.mp4";
       }
       if (this.cfg.initial) {
-        try { this.fromJson(this.cfg.initial, true); this.tab = "visual"; } catch (e) { this.err = e.message; }
+        try { this.fromJson(this.cfg.initial, true); this.tab = "visual"; } catch (e) { this.fail(e.message); }
       } else {
         this.refreshJson();
       }
@@ -98,6 +99,8 @@ function presetBuilder(cfg) {
       const p = this.p;
       if (!p.name.trim()) throw new Error("укажите имя пресета");
       if (!p.steps.length) throw new Error("добавьте хотя бы один шаг");
+      if (p.cleanup_storage && !p.cleanup_registry)
+        throw new Error("«удаление из хранилища» доступно только вместе с «удалением из реестра»");
       const spec = {
         name: p.name.trim(),
         version: this.num(p.version) || 1,
@@ -108,6 +111,8 @@ function presetBuilder(cfg) {
         steps: [],
       };
       if (!spec.requires_gpu) delete spec.gpu_sessions;
+      if (p.cleanup_registry) spec.cleanup_registry = true;
+      if (p.cleanup_storage) spec.cleanup_storage = true;
       if (p.description.trim()) spec.description = p.description.trim();
       const to = this.num(p.timeout_s); if (to) spec.timeout_s = to;
       const sel = this.kv(p.selector); if (Object.keys(sel).length) spec.selector = sel;
@@ -204,13 +209,15 @@ function presetBuilder(cfg) {
       const p = {
         name: spec.name || "", version: String(spec.version ?? 1), description: spec.description || "",
         requires_gpu: !!spec.requires_gpu,
-        gpu_sessions: String(spec.gpu_sessions ?? 1), cpu_cost: String(spec.cpu_cost ?? 1),
+        cleanup_registry: !!spec.cleanup_registry || !!spec.cleanup_storage, cleanup_storage: !!spec.cleanup_storage,
+        gpu_sessions: String(spec.gpu_sessions || 1), cpu_cost: String(spec.cpu_cost ?? 1),
         max_attempts: String(spec.max_attempts ?? 3), timeout_s: spec.timeout_s ? String(spec.timeout_s) : "",
         selector: Object.entries(spec.selector || {}).map(([k, v]) => `${k}=${v}`).join("\n"),
         steps: [],
       };
       const topKeys = new Set(["name", "version", "description", "selector", "requires_gpu",
-        "gpu_sessions", "cpu_cost", "max_attempts", "timeout_s", "steps"]);
+        "gpu_sessions", "cpu_cost", "max_attempts", "timeout_s",
+        "cleanup_registry", "cleanup_storage", "steps"]);
       spec.steps.forEach(s => {
         const [type, suffix] = String(s.id || "probe").split(":", 2);
         const st = pbStep(type);
@@ -272,9 +279,13 @@ function presetBuilder(cfg) {
     },
 
     /* ---------------- действия формы ---------------- */
+    fail(msg) {           // единый механизм обратной связи — тост (как во всём интерфейсе)
+      this.err = msg;
+      if (window.mfToast) window.mfToast("err", msg);
+    },
     refreshPreview() {
       try { this.preview = JSON.stringify(this.buildSpecFinal(), null, 2); this.err = ""; this.ok = "Локально собирается валидный JSON — сервер проверит глубже."; }
-      catch (e) { this.preview = ""; this.err = e.message; }
+      catch (e) { this.preview = ""; this.fail(e.message); }
     },
     buildSpecFinal() {
       const spec = this.buildSpec();
@@ -282,18 +293,18 @@ function presetBuilder(cfg) {
     },
     applyJson() {
       try { this.fromJson(this.json); this.tab = "visual"; this.err = ""; }
-      catch (e) { this.err = "JSON: " + e.message; }
+      catch (e) { this.fail("JSON: " + e.message); }
     },
     switchTab(t) {
       if (t === this.tab) return;
       if (t === "json") {
         // вкладка открывается всегда: ошибка сборки лишь подсказка, не блокировка
         try { this.json = JSON.stringify(this.buildSpecFinal(), null, 2); this.jsonEdited = false; this.err = ""; }
-        catch (e) { this.err = "Черновик JSON собрать не удалось: " + e.message + " — правьте форму или вводите JSON вручную"; }
+        catch (e) { this.fail("Черновик JSON собрать не удалось: " + e.message + " — правьте форму или вводите JSON вручную"); }
       }
       if (t === "visual" && this.jsonEdited) {
         try { this.fromJson(this.json, true); this.jsonEdited = false; this.err = ""; }
-        catch (e) { this.err = "JSON не разобран: " + e.message + " — форма оставлена как была"; this.tab = "json"; return; }
+        catch (e) { this.fail("JSON не разобран: " + e.message + " — форма оставлена как была"); this.tab = "json"; return; }
       }
       this.tab = t;
     },

@@ -1,8 +1,6 @@
 {# визуальный конструктор пресета. Контекст: builder = {mode, title, post_url, pid, initial, storages} #}
 <div class="card pb-root" x-data='presetBuilder({{ builder | tojson }})'>
 
-<div id="pb-alert" class="flash err" x-show="err" x-cloak style="margin-bottom:10px" x-text="err"></div>
-
 <div class="mf-pagehead" style="margin-bottom:8px">
   <div><h3 style="margin:0" x-text="cfg.title"></h3>
   <span class="mf-small mf-dim" x-show="ok" x-text="ok"></span></div>
@@ -21,10 +19,12 @@
     <label>Версия<input type="number" x-model="p.version" min="1"></label>
     <label style="grid-column:span 2">Описание<input x-model="p.description" placeholder="необязательно"></label>
     <label class="mf-check"><input type="checkbox" x-model="p.requires_gpu"> требует GPU</label>
-    <label x-show="p.requires_gpu">GPU-сессии<input type="number" x-model="p.gpu_sessions" min="1"></label>
+    <template x-if="p.requires_gpu"><label>GPU-сессии<input type="number" x-model="p.gpu_sessions" min="1"></label></template>
     <label>Цена CPU<input type="number" x-model="p.cpu_cost" min="0"></label>
     <label>Попыток<input type="number" x-model="p.max_attempts" min="1"></label>
     <label>Таймаут, с<input type="number" x-model="p.timeout_s" placeholder="без лимита"></label>
+    <label class="mf-check" title="После успешной задачи удалить запись ассета из реестра (файл остаётся; папка может обнаружить его заново)"><input type="checkbox" x-model="p.cleanup_registry"> чистить реестр после успеха</label>
+    <label class="mf-check" title="Удалять файл из исходного хранилища — только вместе с чисткой реестра (сначала реестр, затем файл)"><input type="checkbox" x-model="p.cleanup_storage" @change="if (p.cleanup_storage) p.cleanup_registry = true"> чистить хранилище</label>
     <label style="grid-column:span 2">Selector (k=v, построчно)<textarea rows="2" x-model="p.selector" placeholder="gpu=nvidia"></textarea></label>
   </div>
 
@@ -34,7 +34,8 @@
       <div class="pb-stephead">
         <b x-text="stepTitle(s)"></b>
         <select x-model="s.type" style="width:auto">
-          <template x-for="t in types" :key="t"><option :value="t" x-text="labels[t]"></option></template>
+          {# статические options (тот же класс бага, что и «Хранилище»: x-for опаздывает с <option> для x-model select) #}
+          <option value="acquire">Захват</option><option value="probe">Проб</option><option value="transcode">Транскод</option><option value="thumbnail">Превью</option><option value="verify">Проверка</option><option value="publish">Публикация</option><option value="notify">Уведомление</option><option value="exec">Команда (exec)</option>
         </select>
         <template x-if="s.type==='exec'"><input x-model="s.suffix" placeholder="имя (exec:&lt;имя&gt;)" style="width:140px"></template>
         <span class="spacer" style="flex:1"></span>
@@ -93,7 +94,8 @@
         </span></template>
 
         <template x-if="s.type==='publish'"><span style="display:contents">
-          <label>Хранилище<select x-model="s.storage"><template x-for="st in storageNames" :key="st.name"><option :value="st.name" x-text="st.name"></option></template></select></label>
+          {# options статические (Jinja): x-for не успевает построить <option> к моменту инициализации x-model у select — Alpine оставлял первый пункт (несоответствие модели и отображения при htmx-swap) #}
+          <label>Хранилище<select x-model="s.storage">{% for st in builder.storages %}<option value="{{ st.name }}">{{ st.name }}</option>{% endfor %}</select></label>
           <label style="grid-column:span 2">Путь-шаблон<input x-model="s.path" placeholder="{yyyy}/{mm}/{asset.stem}.mp4"></label>
           <label>Конфликт<select x-model="s.on_conflict"><option>skip</option><option>overwrite</option><option>version</option></select></label>
           <span class="mf-small mf-dim" style="grid-column:1/-1">шаблоны: {yyyy} {mm} {dd} {ts} {asset.name} {asset.stem} {job.id}</span>

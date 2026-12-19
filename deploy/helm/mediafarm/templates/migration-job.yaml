@@ -2,6 +2,8 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: {{ include "mf.fullname" . }}-migrate-{{ .Release.Revision }}
+  labels: {{- include "mf.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migration
   annotations:
     "helm.sh/hook": pre-install,pre-upgrade
     "helm.sh/hook-weight": "-5"
@@ -10,12 +12,21 @@ spec:
   backoffLimit: 3
   ttlSecondsAfterFinished: 600
   template:
+    metadata:
+      labels:
+        {{- include "mf.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: migration
     spec:
+      {{- include "mf.imagePullSecrets" . | nindent 6 }}
       restartPolicy: Never
+      securityContext: {runAsNonRoot: true, runAsUser: 10001}
+      {{- include "mf.scheduling" .Values.migration | nindent 6 }}
       containers:
         - name: migrate
-          image: {{ include "mf.image" (dict "root" . "name" "migrations") }}
+          image: {{ include "mf.image" (dict "root" . "key" "migration") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["alembic", "upgrade", "head"]
           env:
             - name: MF_DB_DSN
               valueFrom: {secretKeyRef: {name: {{ include "mf.secretName" . }}, key: db-dsn}}
+          resources: {{- toYaml .Values.migration.resources | nindent 12 }}

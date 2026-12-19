@@ -1,64 +1,53 @@
 {{- if .Values.monitoring.enabled }}
+# headless service: Prometheus scrape-порты worker(:9100)/watcher(:9101)
 apiVersion: v1
 kind: Service
 metadata:
   name: {{ include "mf.fullname" . }}-metrics
+  labels:
+    {{- include "mf.labels" . | nindent 4 }}
+    mf.io/metrics: "true"
 spec:
   clusterIP: None
   selector:
-    {{- include "mf.selector" . | nindent 4 }}
+    {{- include "mf.selectorLabels" . | nindent 4 }}
   ports:
-    - {name: metrics, port: 9100, targetPort: metrics}
+    - {name: worker-metrics, port: 9100, targetPort: metrics}
+    - {name: watcher-metrics, port: 9101, targetPort: metrics}
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
   name: {{ include "mf.fullname" . }}
+  labels:
+    {{- include "mf.labels" . | nindent 4 }}
+    {{- with .Values.monitoring.serviceMonitorLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
 spec:
   selector:
     matchLabels:
-      {{- include "mf.selector" . | nindent 6 }}
+      {{- include "mf.selectorLabels" . | nindent 6 }}
+      mf.io/metrics: "true"
   endpoints:
-    - port: metrics
-      interval: 15s
-  {{- end }}
+    - {port: worker-metrics, interval: {{ .Values.monitoring.interval }}}
+    - {port: watcher-metrics, interval: {{ .Values.monitoring.interval }}}
 ---
-  {{- if .Values.pdb.enabled }}
-apiVersion: policy/v1
-kind: PodDisruptionBudget
+# метрики UI живут на app-порту (/metrics) — отдельный endpoint на ui-service
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
 metadata:
   name: {{ include "mf.fullname" . }}-ui
+  labels:
+    {{- include "mf.labels" . | nindent 4 }}
+    {{- with .Values.monitoring.serviceMonitorLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
 spec:
-  minAvailable: 1
   selector:
     matchLabels:
-      {{- include "mf.selector" . | nindent 6 }}
+      {{- include "mf.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: ui
-  {{- end }}
----
-  {{- if .Values.networkPolicy.enabled }}
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: {{ include "mf.fullname" . }}-default
-spec:
-  podSelector:
-    matchLabels:
-      {{- include "mf.selector" . | nindent 6 }}
-  policyTypes: [Ingress, Egress]
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              {{- include "mf.selector" . | nindent 14 }}
-  egress:
-    - to:
-        - podSelector:
-            matchLabels:
-              {{- include "mf.selector" . | nindent 14 }}
-    - to:
-        - namespaceSelector: {}
-      ports:
-        - {protocol: UDP, port: 53}
-        - {protocol: TCP, port: 53}
-  {{- end }}
+  endpoints:
+    - {port: http, path: /metrics, interval: {{ .Values.monitoring.interval }}}
+{{- end }}

@@ -1,0 +1,27 @@
+{{- if .Values.pdb.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "mf.fullname" . }}-ui
+  labels: {{- include "mf.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ui
+spec:
+  minAvailable: {{ .Values.pdb.uiMinAvailable }}
+  selector:
+    matchLabels:
+      {{- include "mf.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: ui
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "mf.fullname" . }}-watcher
+  labels: {{- include "mf.labels" . | nindent 4 }}
+    app.kubernetes.io/component: watcher
+spec:
+  minAvailable: {{ .Values.pdb.watcherMinAvailable }}
+  selector:
+    matchLabels:
+      {{- include "mf.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: watcher
+{{- end }}

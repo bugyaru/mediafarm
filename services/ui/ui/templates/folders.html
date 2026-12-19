@@ -60,6 +60,8 @@
         <label>Archive path<input name="archive_path" placeholder="опц."></label>
         <label>Выходное хранилище<select name="output_storage_id"><option value="">— из пресета —</option>{% for s in storages %}<option value="{{ s.id }}">{{ s.name }} ({{ s.kind }})</option>{% endfor %}</select></label>
         <label>Выходной путь<input name="output_path" placeholder="опц. (шаблон, напр. output/{yyyy}/{asset.stem}.mp4)"></label>
+        <label>Очистка: реестр<select name="cleanup_registry"><option value="">— из пресета —</option><option value="1">удалять после успеха</option><option value="0">не удалять</option></select></label>
+        <label>Очистка: хранилище<select name="cleanup_storage"><option value="">— из пресета —</option><option value="1">удалять файл (после реестра)</option><option value="0">не удалять</option></select></label>
         <label class="mf-check"><input type="checkbox" name="recursive" checked> рекурсивно</label>
         <label class="mf-check"><input type="checkbox" name="enabled" checked> включена</label>
         <div class="mf-submit"><button class="mf-btn mf-btn-primary">Добавить папку</button></div>

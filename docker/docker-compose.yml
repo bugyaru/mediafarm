@@ -10,7 +10,12 @@ x-env: &env
   MF_UI_SECRET_KEY: ${MF_UI_SECRET_KEY:?set MF_UI_SECRET_KEY (32+) in docker/.env}
   MF_UI_BOOTSTRAP_PASSWORD: ${MF_UI_BOOTSTRAP_PASSWORD:-}
   MF_UI_INTERNAL_TOKEN: ${MF_UI_INTERNAL_TOKEN:?Задайте MF_UI_INTERNAL_TOKEN (12+) в docker/.env}
-  MF_UI_BASE_URL: http://localhost:8080
+  MF_UI_BASE_URL: ${MF_UI_BASE_URL:-http://localhost:8080}
+  # SSO (OIDC): пусто = выключено, кнопка «Войти через SSO» на /login не показывается.
+  # Значения — в docker/.env. Подробно: docs/OIDC.md
+  MF_UI_OIDC_ISSUER: ${MF_UI_OIDC_ISSUER:-}
+  MF_UI_OIDC_CLIENT_ID: ${MF_UI_OIDC_CLIENT_ID:-}
+  MF_UI_OIDC_CLIENT_SECRET: ${MF_UI_OIDC_CLIENT_SECRET:-}
   MF_SECRET_IN_SMB_USERNAME: ${SMB_USER:?SMB_USER в docker/.env}
   MF_SECRET_IN_SMB_PASSWORD: ${SMB_PASSWORD:?SMB_PASSWORD в docker/.env}
   MF_SECRET_OUT_S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY в docker/.env}

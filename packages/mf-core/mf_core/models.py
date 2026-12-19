@@ -101,6 +101,9 @@ class WatchFolder(Base):
         ForeignKey("storage.id", ondelete="SET NULL")
     )
     output_path: Mapped[str | None] = mapped_column(Text)
+    # Очистка обработанных ассетов: NULL = наследовать из пресета, True/False = приоритет папки
+    cleanup_registry: Mapped[bool | None] = mapped_column(Boolean)
+    cleanup_storage: Mapped[bool | None] = mapped_column(Boolean)
     created_at: Mapped[dt.datetime] = _created()
     updated_at: Mapped[dt.datetime] = _updated()
     __table_args__ = (

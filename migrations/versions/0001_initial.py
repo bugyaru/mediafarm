@@ -116,6 +116,9 @@ def upgrade() -> None:
         sa.Column("scan_requested_at", TS),          # запрос «сканировать сейчас» из UI
         sa.Column("output_storage_id", UUID, sa.ForeignKey("storage.id", ondelete="SET NULL")),
         sa.Column("output_path", sa.Text),
+        # очистка ассетов: NULL = из пресета, иначе приоритет папки
+        sa.Column("cleanup_registry", sa.Boolean),
+        sa.Column("cleanup_storage", sa.Boolean),
         sa.CheckConstraint("archive_mode IN ('none','mark','move')", name="ck_wf_archive_mode"),
         sa.CheckConstraint("poll_interval_s >= 5", name="ck_wf_poll"),
         sa.CheckConstraint("stability_s >= 0", name="ck_wf_stability"),

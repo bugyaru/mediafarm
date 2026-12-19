@@ -1,0 +1,22 @@
+MediaFarm release {{ .Release.Name }} в namespace {{ .Release.Namespace }}.
+
+{{ if .Values.ui.ingress.enabled -}}
+UI: http{{ if .Values.ui.ingress.tls }}s{{ end }}://{{ .Values.ui.ingress.host }}/login
+{{- else -}}
+UI внутри кластера: http://{{ include "mf.fullname" . }}-ui/  (порт-forward:
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "mf.fullname" . }}-ui 8080:80)
+{{- end }}
+
+Вход: admin + значение secrets.uiBootstrapPassword
+(если оно осталось пустым при первой установке — сгенерированный пароль в логах пода UI).
+
+Компоненты: ui x{{ .Values.ui.replicas }}, watcher x{{ .Values.watcher.replicas }},
+worker-cpu x{{ .Values.workerCpu.replicas }}{{ if .Values.workerCuda.enabled }},
+worker-cuda x{{ .Values.workerCuda.replicas }} (nvidia){{ else }}, worker-cuda: выключен{{ end }}.
+Migrations: helm-hook Job (alembic upgrade head) перед install/upgrade.
+{{ if .Values.keda.enabled }}KEDA: ScaledObject по глубине очереди (queued/worker = {{ .Values.keda.targetQueuePerReplica }}).{{ end }}
+{{ if .Values.monitoring.enabled }}ServiceMonitor worker/watcher/UI включён (справочник метрик: docs/Metrics.md).{{ end }}
+{{ if .Values.networkPolicy.enabled }}⚠ NetworkPolicy включён: проверьте extraEgress до/после Postgres и S3.{{ end }}
+{{ if or (hasPrefix "change-me" .Values.secrets.uiSecretKey) (eq .Values.secrets.internalToken "internal-dev-token") }}⚠ values остались с placeholder-секретами — поды UI упадут в CrashLoopBackOff по вине валидатора. Задайте реальные значения (см. docs/Deployment-Kubernetes.md раздел 3).{{ end }}
+
+Первые шаги после установки — docs/Deployment-Kubernetes.md раздел 6.

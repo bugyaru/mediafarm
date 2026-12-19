@@ -1,90 +1,173 @@
-image:
-  registry: mediafarm
-  tag: dev
-  pullPolicy: IfNotPresent
-imagePullSecrets: []
+# =============================================================================
+# MediaFarm helm chart — значения по умолчанию
+# Справочник и порядок установки: docs/Deployment-Kubernetes.md
+# =============================================================================
 
-existingSecret: ""          # если задан — secret.yaml не создаётся
+# --- образы ------------------------------------------------------------------
+# Публичные образы проекта: ghcr.io/bugyaru/mf-*:latest (scripts/publish_ghcr.sh).
+# Приватный registry: поменяйте image.repository/tag (или точечно
+# <component>.image.{repository,name,tag}) + imagePullSecrets.
+image:
+  repository: ghcr.io/bugyaru
+  tag: latest
+  pullPolicy: IfNotPresent
+  # какой образ какому компоненту
+  names:
+    ui: mf-ui
+    watcher: mf-watcher
+    workerCpu: mf-wrk-cpu
+    workerCuda: mf-wrk-gpu
+    migration: mf-migrations
+imagePullSecrets: []          # [{name: my-registry-cred}]
+nameOverride: ""
+fullnameOverride: ""
+
+# --- секреты и конфиг --------------------------------------------------------
+# existingSecret: имя УЖЕ СОЗДАННОГО Secret — тогда блок secrets.* игнорируется,
+# чарт Secret не создаёт. Обязательные ключи того Secret:
+#   db-dsn, ui-secret-key, ui-bootstrap-password, internal-token, keda-connection
+#   + ключи хранилищ вида MF_SECRET_<REF> (см. templates/secret.yaml).
+# ⚠ валидаторы приложения отказываются стартовать на placeholder-значениях
+#   (uiSecretKey: change-me…, internalToken: internal-dev-token) — генерируйте
+#   реальные значения, см. docs/Deployment-Kubernetes.md раздел 3.
+existingSecret: ""
 secrets:
-  dbDsn: postgresql+asyncpg://mf:mf@mediafarm-postgres:5432/mf
+  dbDsn: postgresql+asyncpg://mf:***@mediafarm-postgres:5432/mf
   uiSecretKey: change-me-32-bytes-minimum-length
   uiBootstrapPassword: admin-password-123
   internalToken: internal-dev-token
-  kedaConnection: postgresql://mf:mf@mediafarm-postgres:5432/mf?sslmode=disable
+  kedaConnection: postgresql://mf:***@mediafarm-postgres:5432/mf?sslmode=disable
+  # произвольные env-секреты (secret_ref=env:<REF> в UI «Хранилища»);
+  # сюда же кладут MF_UI_OIDC_CLIENT_SECRET, если не используете existingSecret
   storage:
     MF_SECRET_IN_SMB_USERNAME: ""
     MF_SECRET_IN_SMB_PASSWORD: ""
     MF_SECRET_OUT_S3_ACCESS_KEY: ""
     MF_SECRET_OUT_S3_SECRET_KEY: ""
 
+# любые MF_* (docs/Configuration.md) → ConfigMap, все поды через envFrom.
+# Смена значения автоматически перезапускает поды (checksum в аннотациях pod).
 config:
   MF_LOG_FORMAT: json
   MF_SECRET_PROVIDER: env
-  MF_UI_BASE_URL: http://mediafarm.local
+  MF_UI_BASE_URL: http://mediafarm.local   # должен совпадать с реальным URL (Secure-cookie, OIDC)
   MF_WATCHER_POLL_S: "30"
   MF_WATCHER_MAX_BACKLOG: "5000"
   MF_UI_RETENTION_DAYS: "90"
 
+# --- компоненты ---------------------------------------------------------------
 ui:
   replicas: 2
   port: 8080
   resources:
     requests: {cpu: 200m, memory: 256Mi}
     limits: {cpu: "1", memory: 1Gi}
+  service: {type: ClusterIP, annotations: {}}
   ingress:
     enabled: true
     className: nginx
     host: mediafarm.local
-    tls: []
+    annotations: {}                       # напр. nginx.ingress.kubernetes.io/proxy-body-size: "2g"
+    tls: []                               # [{secretName: mf-tls, hosts: [mediafarm.local]}]
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
 
 watcher:
-  replicas: 2
+  replicas: 2                             # дубли безопасны: владелец папки выбирается advisory lock
   metricsPort: 9101
   resources:
     requests: {cpu: 200m, memory: 256Mi}
     limits: {cpu: "1", memory: 1Gi}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
 
 workerCpu:
   replicas: 2
-  kind: cpu
-  cpuSlots: 4
-  gpuSlots: 0
+  cpuSlots: 4                             # параллельных задач на под (учитывается при claim)
   metricsPort: 9100
-  scratchSize: 50Gi
-  onSigterm: drain
+  scratchSize: 50Gi                       # emptyDir на диске узла; следить за свободным местом узла
+  onSigterm: drain                        # graceful: доделать текущие и выйти
+  preStopDrain: true                      # mark .draining ДО SIGTERM (иначе рестарт «на мёртвой ноге» блокирует задачи)
+  terminationGraceSeconds: 1800           # >= drain_timeout_s приложения (1700), иначе SIGKILL посреди ffmpeg
   resources:
     requests: {cpu: "2", memory: 4Gi}
     limits: {cpu: "6", memory: 8Gi}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
 
 workerCuda:
-  enabled: true
+  enabled: true                           # false — GPU-воркеры не деплоить вовсе
   replicas: 1
-  kind: cuda
   cpuSlots: 4
-  gpuSlots: 6                 # L40: без лимита сессий, старт с 6
-  nvencSessionLimit: 0
-  gpuMinFreeMemMb: 2000
+  gpuSlots: 6                             # NVENC-сессий на под (L40: старт с 6)
+  nvencSessionLimit: 0                    # 0 = без дополнительной программной проверки
+  gpuMinFreeMemMb: 2000                   # не брать GPU-задачу, если на карте свободно меньше
   metricsPort: 9100
   scratchSize: 200Gi
   onSigterm: drain
+  preStopDrain: true
+  terminationGraceSeconds: 1800
   runtimeClassName: nvidia
   nodeSelector:
     nvidia.com/gpu.present: "true"
   tolerations:
     - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+  affinity: {}
+  podAnnotations: {}
   resources:
     requests: {cpu: "2", memory: 4Gi, nvidia.com/gpu: "1"}
     limits: {cpu: "8", memory: 16Gi, nvidia.com/gpu: "1"}
 
+migration:                                # Job `alembic upgrade head` (pre-install/pre-upgrade hook)
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: "1", memory: 512Mi}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# --- опциональные возможности --------------------------------------------------
+# KEDA: масштабирование воркеров по глубине очереди (нужны KEDA + postgresql
+# scaler + сетевой доступ scaler'а к БД).
 keda:
   enabled: false
   minReplicas: 1
   maxReplicas: 20
-  targetQueuePerReplica: "5"
+  targetQueuePerReplica: "5"              # queued/эта величина = желаемые реплики CPU-парка
+  cooldownPeriod: 300
+  cudaCooldownPeriod: 600                 # GPU-масштабирование допускает 0 реплик в простое
 
+# Prometheus-оператор: headless Service с портами метрик + ServiceMonitor
+# (worker:9100 / watcher:9101). Справочник метрик: docs/Metrics.md
 monitoring:
   enabled: false
+  interval: 30s
+  serviceMonitorLabels: {}                # доп. matchLabels, если оператор выбирает не всё
+
+# NetworkPolicy: по умолчанию разрешён трафик только внутри релиза + DNS.
+# ⚠ Postgres/S3/IdP обычно ВНЕ релиза — до включения заполните extraEgress,
+# иначе поды потеряют БД и хранилища.
 networkPolicy:
   enabled: false
+  extraEgress: []
+  # - to:                                 # пример: внешний PostgreSQL
+  #   - ipBlock: {cidr: 10.20.0.0/16}
+  #   ports: [{protocol: TCP, port: 5432}]
+  extraIngress: []
+  # - from:                               # пример: ingress-controller из другой namespace
+  #   - namespaceSelector:
+  #       matchLabels: {kubernetes.io/metadata.name: ingress-nginx}
+  #   ports: [{protocol: TCP, port: 8080}]
+
+# PodDisruptionBudget (ui/watcher). Для воркеров PDB сознательно нет:
+# они drain'ятся сами, а PDB мешал бы плановому eviction узлов.
 pdb:
   enabled: true
+  uiMinAvailable: 1
+  watcherMinAvailable: 1

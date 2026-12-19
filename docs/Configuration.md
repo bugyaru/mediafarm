@@ -148,7 +148,7 @@ pydantic-settings): **имя env = `MF_` + имя поля в ВЕРХНЕМ р�
 | `MF_UI_SESSION_TTL_S` | `86400` | срок жизни сессии (подписанное значение) |
 | `MF_UI_INTERNAL_TOKEN` | — | Bearer для `/internal/v1/*` (контракт воркеров); пусто → internal API 503 |
 | `MF_UI_BOOTSTRAP_USER` / `MF_UI_BOOTSTRAP_PASSWORD` | `admin` / — | первичный админ (только при пустой таблице users; без пароля — генерация в лог) |
-| `MF_UI_OIDC_ISSUER` / `_CLIENT_ID` / `_CLIENT_SECRET` | — | OIDC/SSO; кнопка появляется при issuer+client_id; новые пользователи — роль `viewer` |
+| `MF_UI_OIDC_ISSUER` / `_CLIENT_ID` / `_CLIENT_SECRET` | — | OIDC/SSO; кнопка появляется при issuer+client_id; новые пользователи — роль `viewer`; подробное руководство — [OIDC.md](OIDC.md) |
 | `MF_UI_LEADER_LOCK_KEY` | `727001` | advisory lock control plane (лидер — одна реплика UI) |
 | `MF_UI_REAPER_INTERVAL_S` | `10` | период реapers'а просроченных lease |
 | `MF_UI_SCHEDULE_SYNC_S` | `15` | подхват таблицы `schedule` |
