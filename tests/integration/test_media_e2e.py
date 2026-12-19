@@ -19,10 +19,15 @@ requires_ffmpeg = pytest.mark.skipif(
 )
 
 
-async def _make_src(path, *, seconds=6, size="1280x720", rate=25):
+async def _make_src(path, *, seconds=6, size="1280x720", rate=25,
+                    source: str | None = None):
+    # testsrc2 годится для транскода, но idet на его движущихся горизонтальных
+    # границах стабильно ошибается (false TFF); для интерлейс-детекции нужен
+    # гладкий движущийся контент (gradients → Progressive во всех полях)
+    src_v = source or f"testsrc2=size={size}:rate={rate}"
     cmd = [
         "ffmpeg", "-hide_banner", "-nostdin", "-v", "error", "-y",
-        "-f", "lavfi", "-i", f"testsrc2=size={size}:rate={rate}",
+        "-f", "lavfi", "-i", src_v,
         "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
         "-t", str(seconds), "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-shortest", str(path),
@@ -65,7 +70,8 @@ async def test_cpu_transcode_and_verify(tmp_path):
 async def test_interlace_detection_runs(tmp_path):
     from mf_core.media.probe import detect_interlace
     src = tmp_path / "i.mp4"
-    await _make_src(src, seconds=3)
+    await _make_src(src, seconds=3,
+                    source="gradients=size=640x360:rate=25:c0=red:c1=blue:speed=0.05")
     res = await detect_interlace(str(src), frames=50)
     assert res["interlaced"] is False and res["confidence"] > 0.5
 

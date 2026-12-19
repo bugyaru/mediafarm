@@ -51,7 +51,11 @@ async def test_login_required_and_rbac(client):
     r = await client.post("/api/v1/presets/seed")
     assert r.status_code == 403
     r = await client.post("/api/v1/presets/seed", headers={"X-CSRF-Token": token})
-    assert r.status_code == 200 and r.json()["created"] >= 5
+    assert r.status_code == 200
+    # built-in пресеты сеятся на старте приложения — ручной seed идемпотентен
+    listed = (await client.get("/api/v1/presets")).json()
+    assert len(listed) >= 5
+    assert r.json()["created"] == 0
 
 
 async def test_storage_crud_and_job_lifecycle(client, tmp_path):

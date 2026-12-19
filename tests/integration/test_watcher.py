@@ -20,8 +20,8 @@ pytestmark = pytest.mark.integration
 
 async def _seed(migrated_db, tmp_path, **wf_kw):
     ind, outd = tmp_path / "in", tmp_path / "out"
-    ind.mkdir(exist_ok=True)
-    outd.mkdir(exist_ok=True)
+    ind.mkdir(parents=True, exist_ok=True)
+    outd.mkdir(parents=True, exist_ok=True)
     sm = async_sessionmaker(create_async_engine(migrated_db, poolclass=NullPool),
                             expire_on_commit=False)
     spec = validate_spec(BUILTIN_PRESETS["proxy_1080p_cpu"])
@@ -39,7 +39,8 @@ async def _seed(migrated_db, tmp_path, **wf_kw):
         await s.flush()
         wf = WatchFolder(name=f"wf_{uuid.uuid4().hex[:6]}", storage_id=st_in.id, path="",
                          preset_id=pr.id, stability_s=1, poll_interval_s=5,
-                         include=["*"], exclude=[], **wf_kw)
+                         include=wf_kw.pop("include", ["*"]),
+                         exclude=wf_kw.pop("exclude", []), **wf_kw)
         s.add(wf)
         await s.flush()
         ids = {"in": st_in.id, "out": st_out.id, "preset": pr.id, "wf": wf.id}
